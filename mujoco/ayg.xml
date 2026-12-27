@@ -7,7 +7,11 @@
 
     Feet are primitives, as in the URDF, where the export's own foot inertia is
     exactly a solid cylinder r=0.032 L=0.031. The head is a child body with its
-    own inertial, so the total is the real 23.809 kg.
+    own inertial. Base carries the URDF's extra_base_mass (1 kg of wiring and hardware
+    absent from the CAD), so the total is the URDF's 24.808 kg.
+
+    The robot alone: no floor and no light. scene.xml puts it on a plane to look at; in the
+    simulation ayg_mujoco composes it with one of the worlds.
 
     The shank is one mesh for all four legs (the export's RF/RH shanks are the LF
     part translated -0.031164 in y, not mirrored), so the right-side visual geoms
@@ -22,16 +26,14 @@
           noslip_iterations="5"/>
 
   <default>
-    <joint damping="0" armature="0"/>
+    <!-- The actuators' rotor inertia and dry friction, as the policies train with (Isaac
+         DelayedPDActuator: armature 0.02 kg.m^2, friction 0.2 N.m). -->
+    <joint damping="0" armature="0.02" frictionloss="0.2"/>
     <geom friction="1.5 0.005 0.001" condim="6" contype="1" conaffinity="1" solimp="0.9 0.95 0.001" solref="0.02 1"/>
     <motor ctrllimited="true"/>
   </default>
 
   <asset>
-    <texture type="2d" name="grid" builtin="checker" rgb1="0.9 0.9 0.9" rgb2="0.6 0.6 0.6"
-             width="512" height="512"/>
-    <material name="grid_mat" texture="grid" texrepeat="8 8" reflectance="0.2"/>
-
     <mesh name="Base" file="Base.STL"/>
     <mesh name="Head" file="Head.STL"/>
     <mesh name="LF_Hip" file="LF_Hip.STL"/>
@@ -44,18 +46,15 @@
   </asset>
 
   <worldbody>
-    <light pos="0 0 3" dir="0 0 -1" diffuse="0.8 0.8 0.8" specular="0.3 0.3 0.3"/>
-    <geom name="floor" type="plane" size="5 5 0.1" material="grid_mat" contype="1" conaffinity="1"
-          friction="1.5 0.005 0.001" condim="6" solimp="0.9 0.95 0.001" solref="0.02 1"/>
-
     <!-- Spawn height clears the zero-joint pose: the leg puts the feet 0.4245 m
          below Base at all-zero joints, so 0.40 would start the model
          underground. -->
     <body name="Base" pos="0 0 0.46">
       <freejoint name="float_base"/>
-      <!-- Batteries are lumped into Base (rigidly fixed inside the chassis). -->
-      <inertial pos="-0.0005817 -1.9934e-05 -0.0020067" mass="11.02"
-                fullinertia="0.035479 0.032555 0.055613 -3.4801e-06 8.3812e-05 0.00043953"/>
+      <!-- Batteries are lumped into Base (rigidly fixed inside the chassis), and so is the
+           URDF's extra_base_mass: the CAD's 11.02 kg and 1 kg spread over the collision box. -->
+      <inertial pos="-0.0005817 -1.9934e-05 -0.0020067" mass="12.02"
+                fullinertia="0.042114 0.049341 0.075284 -3.4801e-06 8.3812e-05 0.00043953"/>
       <geom name="Base_visual" type="mesh" mesh="Base" rgba="0.69804 0.69804 0.69804 1"
             contype="0" conaffinity="0" group="1"/>
       <geom name="Base_collision" type="box" size="0.2115 0.1195 0.075" pos="-0.001 0 -0.013"
@@ -78,8 +77,8 @@
         <!-- JT128 point-cloud origin, matching urdf/lidar.xacro's resolved
              lidar_link: pos on the spin axis 0.15584 m from the Head origin,
              quat = URDF rpy (-1.965587, 0, -1.570796) = (2 -3 3 -2)/sqrt(26),
-             site z = spin axis (forward, 22.62 deg down). MuJoCo has no
-             gpu_lidar; a real scan needs rangefinder sensors off this site. -->
+             site z = spin axis (forward, 22.62 deg down). ayg_mujoco casts the
+             LiDAR's rays from this site. -->
         <site name="lidar_site" pos="0.143852 0 -0.059938"
               quat="0.39223227 -0.58834841 0.58834841 -0.39223227"
               size="0.002" rgba="0 0 1 1"/>
@@ -267,9 +266,15 @@
   </actuator>
 
   <sensor>
-    <!-- IMU sensors on Base -->
-    <accelerometer name="imu_acc" site="imu_site"/>
+    <!-- The IMU on Base -->
+    <framequat name="imu_quat" objtype="site" objname="imu_site"/>
     <gyro name="imu_gyro" site="imu_site"/>
+    <accelerometer name="imu_accel" site="imu_site"/>
+
+    <!-- The JT128's own IMU, with the noise urdf/lidar.xacro gives it in Gazebo -->
+    <framequat name="lidar_imu_quat" objtype="site" objname="lidar_site"/>
+    <gyro name="lidar_imu_gyro" site="lidar_site" noise="0.02"/>
+    <accelerometer name="lidar_imu_accel" site="lidar_site" noise="0.05"/>
 
     <!-- Foot contact sensors -->
     <touch name="LF_Foot_touch" site="LF_Foot_contact"/>

@@ -1,0 +1,15 @@
+<mujoco model="ayg_scene">
+  <!-- The robot on a plane, to look at: `python -m mujoco.viewer --mjcf=scene.xml`. -->
+  <include file="ayg.xml"/>
+
+  <asset>
+    <texture type="2d" name="grid" builtin="checker" rgb1="0.9 0.9 0.9" rgb2="0.6 0.6 0.6"
+             width="512" height="512"/>
+    <material name="grid_mat" texture="grid" texrepeat="8 8" reflectance="0.2"/>
+  </asset>
+
+  <worldbody>
+    <light pos="0 0 3" dir="0 0 -1" diffuse="0.8 0.8 0.8" specular="0.3 0.3 0.3"/>
+    <geom name="floor" type="plane" size="5 5 0.1" material="grid_mat"/>
+  </worldbody>
+</mujoco>
