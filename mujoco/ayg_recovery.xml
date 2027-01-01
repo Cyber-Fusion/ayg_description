@@ -1,0 +1,340 @@
+<mujoco model="ayg_recovery">
+  <!--
+    Ayg with the fall-recovery collision shapes: the same robot as ayg.xml, except
+    that the head's and legs' collision geoms are those of
+    `xacro urdf/ayg.xacro collision_model:=recovery`. See that argument in
+    urdf/ayg.xacro for what differs, and keep the two MJCF files in step.
+
+    Ayg, kept in step with urdf/ayg.xacro + urdf/legs.xacro + urdf/lidar.xacro
+    (SolidWorks export CF-AYG-1.3-00-000-URDF-7). Masses, CoMs, inertias, joint
+    origins, limits and collision primitives are the same numbers as the URDF; see
+    those files for the derivations.
+
+    Feet are primitives, as in the URDF, where the export's own foot inertia is
+    exactly a solid cylinder r=0.032 L=0.031. The head is a child body with its
+    own inertial, so the total is the real 23.809 kg.
+
+    The shank is one mesh for all four legs (the export's RF/RH shanks are the LF
+    part translated -0.031164 in y, not mirrored), so the right-side visual geoms
+    carry that pos offset.
+
+    Hind legs carry no pi yaw: the export ships a hip mesh per leg, and the thigh
+    frame is Base-aligned.
+  -->
+  <compiler angle="radian" meshdir="../meshes"/>
+
+  <option timestep="0.001" iterations="50" solver="Newton" gravity="0 0 -9.81"
+          noslip_iterations="5"/>
+
+  <default>
+    <joint damping="0" armature="0"/>
+    <geom friction="1.5 0.005 0.001" condim="6" contype="1" conaffinity="1" solimp="0.9 0.95 0.001" solref="0.02 1"/>
+    <motor ctrllimited="true"/>
+  </default>
+
+  <asset>
+    <texture type="2d" name="grid" builtin="checker" rgb1="0.9 0.9 0.9" rgb2="0.6 0.6 0.6"
+             width="512" height="512"/>
+    <material name="grid_mat" texture="grid" texrepeat="8 8" reflectance="0.2"/>
+
+    <mesh name="Base" file="Base.STL"/>
+    <mesh name="Head" file="Head.STL"/>
+    <mesh name="LF_Hip" file="LF_Hip.STL"/>
+    <mesh name="RF_Hip" file="RF_Hip.STL"/>
+    <mesh name="LH_Hip" file="LH_Hip.STL"/>
+    <mesh name="RH_Hip" file="RH_Hip.STL"/>
+    <mesh name="L_Thigh" file="L_Thigh.STL"/>
+    <mesh name="R_Thigh" file="R_Thigh.STL"/>
+    <mesh name="Shank" file="Shank.STL"/>
+  </asset>
+
+  <worldbody>
+    <light pos="0 0 3" dir="0 0 -1" diffuse="0.8 0.8 0.8" specular="0.3 0.3 0.3"/>
+    <geom name="floor" type="plane" size="5 5 0.1" material="grid_mat" contype="1" conaffinity="1"
+          friction="1.5 0.005 0.001" condim="6" solimp="0.9 0.95 0.001" solref="0.02 1"/>
+
+    <!-- Spawn height clears the zero-joint pose: the leg puts the feet 0.4245 m
+         below Base at all-zero joints, so 0.40 would start the model
+         underground. -->
+    <body name="Base" pos="0 0 0.46">
+      <freejoint name="float_base"/>
+      <!-- Batteries are lumped into Base (rigidly fixed inside the chassis). -->
+      <inertial pos="-0.0005817 -1.9934e-05 -0.0020067" mass="11.02"
+                fullinertia="0.035479 0.032555 0.055613 -3.4801e-06 8.3812e-05 0.00043953"/>
+      <geom name="Base_visual" type="mesh" mesh="Base" rgba="0.69804 0.69804 0.69804 1"
+            contype="0" conaffinity="0" group="1"/>
+      <!-- Trunk, rear carry handle, and the four feet under the trunk that the robot
+           rests on when lying down. They are geoms of this one body, which MuJoCo never collides with
+           each other. Named "skid" so a name pattern for the legs' *_Foot geoms
+           does not catch them. -->
+      <geom name="Base_collision" type="box" size="0.2105 0.1195 0.062" pos="0 0 0"
+            rgba="0.69804 0.69804 0.69804 1" group="3"/>
+      <geom name="Base_handle_collision" type="box" size="0.004 0.0595 0.015" pos="-0.2085 0 0.077"
+            rgba="0.69804 0.69804 0.69804 1" group="3"/>
+      <geom name="Base_LF_skid_collision" type="box" size="0.038 0.010 0.015" pos="0.113 0.091 -0.073"
+            rgba="0.69804 0.69804 0.69804 1" group="3"/>
+      <geom name="Base_RF_skid_collision" type="box" size="0.038 0.010 0.015" pos="0.113 -0.091 -0.073"
+            rgba="0.69804 0.69804 0.69804 1" group="3"/>
+      <geom name="Base_LH_skid_collision" type="box" size="0.038 0.010 0.015" pos="-0.113 0.091 -0.073"
+            rgba="0.69804 0.69804 0.69804 1" group="3"/>
+      <geom name="Base_RH_skid_collision" type="box" size="0.038 0.010 0.015" pos="-0.113 -0.091 -0.073"
+            rgba="0.69804 0.69804 0.69804 1" group="3"/>
+      <site name="imu_site" pos="0 0 -0.02883" size="0.001" rgba="0 1 0 1"/>
+
+      <!-- ==================== Head (LiDAR mount) ==================== -->
+      <!-- 0.81801 kg INCLUDING the JT128 body; do not add sensor mass. Collision
+           is the handle and its front rim, the mount blocks, the sensor with its
+           guard bars (box plus sphere) and the strut under the head. -->
+      <body name="Head" pos="0.199 0 0.05">
+        <inertial pos="0.13017 -9.7488e-06 -0.025308" mass="0.81801"
+                  fullinertia="0.00052732 0.0012906 0.0015175 -3.3579e-08 -3.8961e-05 -4.1369e-08"/>
+        <geom name="Head_visual" type="mesh" mesh="Head" rgba="0.69804 0.69804 0.69804 1"
+              contype="0" conaffinity="0" group="1"/>
+        <geom name="Head_handle_collision" type="box" size="0.113 0.045 0.004" pos="0.113 0 0.004" group="3"/>
+        <geom name="Head_mount_collision" type="box" size="0.015 0.072 0.0215" pos="0.1385 0 -0.0215" group="3"/>
+        <geom name="Head_lidar_collision" type="box" size="0.02915 0.0305 0.0305" pos="0.161478 0 -0.0527615" quat="0.980581 0 0.196116 0" group="3"/>
+        <geom name="Head_lidar_front_collision" type="sphere" size="0.033" pos="0.185893 0 -0.0629346" group="3"/>
+        <geom name="Head_rim_collision" type="box" size="0.024 0.053 0.007" pos="0.198 0 0.001" group="3"/>
+        <geom name="Head_strut_collision" type="box" size="0.045 0.01 0.004" pos="0.045 0 -0.104" group="3"/>
+        <!-- JT128 point-cloud origin, matching urdf/lidar.xacro's resolved
+             lidar_link: pos on the spin axis 0.15584 m from the Head origin,
+             quat = URDF rpy (-1.965587, 0, -1.570796) = (2 -3 3 -2)/sqrt(26),
+             site z = spin axis (forward, 22.62 deg down). MuJoCo has no
+             gpu_lidar; a real scan needs rangefinder sensors off this site. -->
+        <site name="lidar_site" pos="0.143852 0 -0.059938"
+              quat="0.39223227 -0.58834841 0.58834841 -0.39223227"
+              size="0.002" rgba="0 0 1 1"/>
+      </body>
+
+      <!-- ==================== Left Front Leg ==================== -->
+      <body name="LF_Hip" pos="0.201 0.056 0">
+        <inertial pos="0.06215 -0.0031317 -0.00034351" mass="1.0451"
+                  fullinertia="0.00069698 0.0012902 0.00084229 -1.5149e-06 1.4486e-05 -1.5206e-06"/>
+        <joint name="LF_HAA" axis="1 0 0" range="-0.5236 0.5236"/>
+        <geom name="LF_Hip_visual" type="mesh" mesh="LF_Hip" rgba="0.69804 0.69804 0.69804 1"
+              contype="0" conaffinity="0" group="1"/>
+        <geom name="LF_Hip_collision" type="sphere" size="0.049" pos="0.065 0.014 -0.0025" group="3"/>
+
+        <body name="LF_Thigh" pos="0.065 0.0215 0">
+          <inertial pos="-0.024065 0.049498 -0.02468" mass="1.6083"
+                    fullinertia="0.004797 0.0083583 0.0043329 0.00038562 -0.0032535 0.00037881"/>
+          <joint name="LF_HFE" axis="0 -1 0" range="-1.8667 3.1948"/>
+          <geom name="LF_Thigh_visual" type="mesh" mesh="L_Thigh" rgba="0.69804 0.69804 0.69804 1"
+                contype="0" conaffinity="0" group="1"/>
+          <geom name="LF_Thigh_motor_collision" type="cylinder" size="0.0535" fromto="0 0.004 0  0 0.0846 0" group="3"/>
+          <geom name="LF_Thigh_collision" type="box" size="0.0262 0.007 0.1061" pos="-0.0933 0.0731 -0.0853" quat="0.325931 0 -0.945394 0" group="3"/>
+          <geom name="LF_Thigh_fork_collision" type="box" size="0.0217 0.0155 0.0207" pos="-0.1578 0.0731 -0.1757" quat="0.0149458 0 0.999888 0" group="3"/>
+          <geom name="LF_Thigh_knee_collision" type="cylinder" size="0.020" fromto="-0.15715 0.0576 -0.20082  -0.15715 0.0886 -0.20082" group="3"/>
+
+          <body name="LF_Shank" pos="-0.15715 0.057518 -0.20082">
+            <inertial pos="0.079065 0.015593 -0.077092" mass="0.28461"
+                      fullinertia="0.0013467 0.0026227 0.0012937 3.9114e-12 0.0012546 -1.247e-11"/>
+            <joint name="LF_KFE" axis="0 -1 0" range="-0.56374 1.4085"/>
+            <geom name="LF_Shank_visual" type="mesh" mesh="Shank" rgba="0.69804 0.69804 0.69804 1"
+                  contype="0" conaffinity="0" group="1"/>
+            <geom name="LF_Shank_crank_collision" type="box" size="0.017 0.0085 0.04125" pos="-0.0009 0.015582 0.0031" quat="0.986402 0 -0.164351 0" group="3"/>
+            <geom name="LF_Shank_upper_collision" type="box" size="0.0141 0.0085 0.0569" pos="0.0543 0.015582 -0.0538" quat="0.484242 0 0.874934 0" group="3"/>
+            <geom name="LF_Shank_collision" type="box" size="0.01415 0.0085 0.0458" pos="0.1318 0.015582 -0.1158" quat="0.374304 0 0.927306 0" group="3"/>
+            <geom name="LF_Shank_block_collision" type="box" size="0.01735 0.0155 0.02075" pos="0.1592 0.015582 -0.1595" quat="0.749626 0 0.661862 0" group="3"/>
+
+            <body name="LF_Foot" pos="0.17048 0.015582 -0.19164">
+              <inertial pos="0 0 0" mass="0.05447"
+                        fullinertia="1.8306e-05 2.7889e-05 1.8306e-05 0 0 0"/>
+              <geom name="LF_Foot_visual" type="cylinder" size="0.032 0.0155" quat="0.70711 0.70711 0 0"
+                    rgba="0.29804 0.29804 0.29804 1" contype="0" conaffinity="0" group="1"/>
+              <geom name="LF_Foot_collision" type="cylinder" size="0.032" fromto="0 -0.0155 0  0 0.0155 0" friction="2.0 0.01 0.001" group="3"/>
+              <site name="LF_Foot_contact" pos="0 0 0" size="0.001" rgba="1 0 0 1"/>
+            </body>
+          </body>
+        </body>
+      </body>
+
+      <!-- ==================== Right Front Leg ==================== -->
+      <body name="RF_Hip" pos="0.201 -0.056 0">
+        <inertial pos="0.06215 0.0031317 -0.00034351" mass="1.0451"
+                  fullinertia="0.00069698 0.0012902 0.00084229 1.5149e-06 1.4486e-05 1.5206e-06"/>
+        <joint name="RF_HAA" axis="1 0 0" range="-0.5236 0.5236"/>
+        <geom name="RF_Hip_visual" type="mesh" mesh="RF_Hip" rgba="0.69804 0.69804 0.69804 1"
+              contype="0" conaffinity="0" group="1"/>
+        <geom name="RF_Hip_collision" type="sphere" size="0.049" pos="0.065 -0.014 -0.0025" group="3"/>
+
+        <body name="RF_Thigh" pos="0.065 -0.0215 0">
+          <inertial pos="-0.024065 -0.049498 -0.02468" mass="1.6083"
+                    fullinertia="0.004797 0.0083583 0.0043329 -0.00038562 -0.0032535 -0.00037881"/>
+          <joint name="RF_HFE" axis="0 -1 0" range="-1.8667 3.1948"/>
+          <geom name="RF_Thigh_visual" type="mesh" mesh="R_Thigh" rgba="0.69804 0.69804 0.69804 1"
+                contype="0" conaffinity="0" group="1"/>
+          <geom name="RF_Thigh_motor_collision" type="cylinder" size="0.0535" fromto="0 -0.0846 0  0 -0.004 0" group="3"/>
+          <geom name="RF_Thigh_collision" type="box" size="0.0262 0.007 0.1061" pos="-0.0933 -0.0731 -0.0853" quat="0.325931 0 -0.945394 0" group="3"/>
+          <geom name="RF_Thigh_fork_collision" type="box" size="0.0217 0.0155 0.0207" pos="-0.1578 -0.0731 -0.1757" quat="0.0149458 0 0.999888 0" group="3"/>
+          <geom name="RF_Thigh_knee_collision" type="cylinder" size="0.020" fromto="-0.15715 -0.0886 -0.20082  -0.15715 -0.0576 -0.20082" group="3"/>
+
+          <body name="RF_Shank" pos="-0.15715 -0.057518 -0.20082">
+            <inertial pos="0.079065 -0.015593 -0.077092" mass="0.28461"
+                      fullinertia="0.0013467 0.0026227 0.0012937 3.9114e-12 0.0012546 -1.247e-11"/>
+            <joint name="RF_KFE" axis="0 -1 0" range="-0.56374 1.4085"/>
+            <geom name="RF_Shank_visual" type="mesh" mesh="Shank" pos="0 -0.031164 0" rgba="0.69804 0.69804 0.69804 1"
+                  contype="0" conaffinity="0" group="1"/>
+            <geom name="RF_Shank_crank_collision" type="box" size="0.017 0.0085 0.04125" pos="-0.0009 -0.015582 0.0031" quat="0.986402 0 -0.164351 0" group="3"/>
+            <geom name="RF_Shank_upper_collision" type="box" size="0.0141 0.0085 0.0569" pos="0.0543 -0.015582 -0.0538" quat="0.484242 0 0.874934 0" group="3"/>
+            <geom name="RF_Shank_collision" type="box" size="0.01415 0.0085 0.0458" pos="0.1318 -0.015582 -0.1158" quat="0.374304 0 0.927306 0" group="3"/>
+            <geom name="RF_Shank_block_collision" type="box" size="0.01735 0.0155 0.02075" pos="0.1592 -0.015582 -0.1595" quat="0.749626 0 0.661862 0" group="3"/>
+
+            <body name="RF_Foot" pos="0.17048 -0.015582 -0.19164">
+              <inertial pos="0 0 0" mass="0.05447"
+                        fullinertia="1.8306e-05 2.7889e-05 1.8306e-05 0 0 0"/>
+              <geom name="RF_Foot_visual" type="cylinder" size="0.032 0.0155" quat="0.70711 0.70711 0 0"
+                    rgba="0.29804 0.29804 0.29804 1" contype="0" conaffinity="0" group="1"/>
+              <geom name="RF_Foot_collision" type="cylinder" size="0.032" fromto="0 -0.0155 0  0 0.0155 0" friction="2.0 0.01 0.001" group="3"/>
+              <site name="RF_Foot_contact" pos="0 0 0" size="0.001" rgba="1 0 0 1"/>
+            </body>
+          </body>
+        </body>
+      </body>
+
+      <!-- ==================== Left Hind Leg ==================== -->
+      <body name="LH_Hip" pos="-0.201 0.056 0">
+        <inertial pos="-0.06215 -0.0031317 -0.00034351" mass="1.0451"
+                  fullinertia="0.00069698 0.0012902 0.00084229 1.5149e-06 -1.4486e-05 -1.5206e-06"/>
+        <joint name="LH_HAA" axis="1 0 0" range="-0.5236 0.8203"/>
+        <geom name="LH_Hip_visual" type="mesh" mesh="LH_Hip" rgba="0.69804 0.69804 0.69804 1"
+              contype="0" conaffinity="0" group="1"/>
+        <geom name="LH_Hip_collision" type="sphere" size="0.049" pos="-0.065 0.014 -0.0025" group="3"/>
+
+        <body name="LH_Thigh" pos="-0.065 0.0215 0">
+          <inertial pos="-0.024065 0.049498 -0.02468" mass="1.6083"
+                    fullinertia="0.004797 0.0083583 0.0043329 0.00038562 -0.0032535 0.00037881"/>
+          <joint name="LH_HFE" axis="0 -1 0" range="-2.6521 2.4094"/>
+          <geom name="LH_Thigh_visual" type="mesh" mesh="L_Thigh" rgba="0.69804 0.69804 0.69804 1"
+                contype="0" conaffinity="0" group="1"/>
+          <geom name="LH_Thigh_motor_collision" type="cylinder" size="0.0535" fromto="0 0.004 0  0 0.0846 0" group="3"/>
+          <geom name="LH_Thigh_collision" type="box" size="0.0262 0.007 0.1061" pos="-0.0933 0.0731 -0.0853" quat="0.325931 0 -0.945394 0" group="3"/>
+          <geom name="LH_Thigh_fork_collision" type="box" size="0.0217 0.0155 0.0207" pos="-0.1578 0.0731 -0.1757" quat="0.0149458 0 0.999888 0" group="3"/>
+          <geom name="LH_Thigh_knee_collision" type="cylinder" size="0.020" fromto="-0.15715 0.0576 -0.20082  -0.15715 0.0886 -0.20082" group="3"/>
+
+          <body name="LH_Shank" pos="-0.15715 0.057518 -0.20082">
+            <inertial pos="0.079065 0.015593 -0.077092" mass="0.28461"
+                      fullinertia="0.0013467 0.0026227 0.0012937 3.9114e-12 0.0012546 -1.247e-11"/>
+            <joint name="LH_KFE" axis="0 -1 0" range="-0.56374 1.4085"/>
+            <geom name="LH_Shank_visual" type="mesh" mesh="Shank" rgba="0.69804 0.69804 0.69804 1"
+                  contype="0" conaffinity="0" group="1"/>
+            <geom name="LH_Shank_crank_collision" type="box" size="0.017 0.0085 0.04125" pos="-0.0009 0.015582 0.0031" quat="0.986402 0 -0.164351 0" group="3"/>
+            <geom name="LH_Shank_upper_collision" type="box" size="0.0141 0.0085 0.0569" pos="0.0543 0.015582 -0.0538" quat="0.484242 0 0.874934 0" group="3"/>
+            <geom name="LH_Shank_collision" type="box" size="0.01415 0.0085 0.0458" pos="0.1318 0.015582 -0.1158" quat="0.374304 0 0.927306 0" group="3"/>
+            <geom name="LH_Shank_block_collision" type="box" size="0.01735 0.0155 0.02075" pos="0.1592 0.015582 -0.1595" quat="0.749626 0 0.661862 0" group="3"/>
+
+            <body name="LH_Foot" pos="0.17048 0.015582 -0.19164">
+              <inertial pos="0 0 0" mass="0.05447"
+                        fullinertia="1.8306e-05 2.7889e-05 1.8306e-05 0 0 0"/>
+              <geom name="LH_Foot_visual" type="cylinder" size="0.032 0.0155" quat="0.70711 0.70711 0 0"
+                    rgba="0.29804 0.29804 0.29804 1" contype="0" conaffinity="0" group="1"/>
+              <geom name="LH_Foot_collision" type="cylinder" size="0.032" fromto="0 -0.0155 0  0 0.0155 0" friction="2.0 0.01 0.001" group="3"/>
+              <site name="LH_Foot_contact" pos="0 0 0" size="0.001" rgba="1 0 0 1"/>
+            </body>
+          </body>
+        </body>
+      </body>
+
+      <!-- ==================== Right Hind Leg ==================== -->
+      <body name="RH_Hip" pos="-0.201 -0.056 0">
+        <inertial pos="-0.06215 0.0031317 -0.00034351" mass="1.0451"
+                  fullinertia="0.00069698 0.0012902 0.00084229 -1.5149e-06 -1.4486e-05 1.5206e-06"/>
+        <joint name="RH_HAA" axis="1 0 0" range="-0.8203 0.5236"/>
+        <geom name="RH_Hip_visual" type="mesh" mesh="RH_Hip" rgba="0.69804 0.69804 0.69804 1"
+              contype="0" conaffinity="0" group="1"/>
+        <geom name="RH_Hip_collision" type="sphere" size="0.049" pos="-0.065 -0.014 -0.0025" group="3"/>
+
+        <body name="RH_Thigh" pos="-0.065 -0.0215 0">
+          <inertial pos="-0.024065 -0.049498 -0.02468" mass="1.6083"
+                    fullinertia="0.004797 0.0083583 0.0043329 -0.00038562 -0.0032535 -0.00037881"/>
+          <joint name="RH_HFE" axis="0 -1 0" range="-2.6521 2.4094"/>
+          <geom name="RH_Thigh_visual" type="mesh" mesh="R_Thigh" rgba="0.69804 0.69804 0.69804 1"
+                contype="0" conaffinity="0" group="1"/>
+          <geom name="RH_Thigh_motor_collision" type="cylinder" size="0.0535" fromto="0 -0.0846 0  0 -0.004 0" group="3"/>
+          <geom name="RH_Thigh_collision" type="box" size="0.0262 0.007 0.1061" pos="-0.0933 -0.0731 -0.0853" quat="0.325931 0 -0.945394 0" group="3"/>
+          <geom name="RH_Thigh_fork_collision" type="box" size="0.0217 0.0155 0.0207" pos="-0.1578 -0.0731 -0.1757" quat="0.0149458 0 0.999888 0" group="3"/>
+          <geom name="RH_Thigh_knee_collision" type="cylinder" size="0.020" fromto="-0.15715 -0.0886 -0.20082  -0.15715 -0.0576 -0.20082" group="3"/>
+
+          <body name="RH_Shank" pos="-0.15715 -0.057518 -0.20082">
+            <inertial pos="0.079065 -0.015593 -0.077092" mass="0.28461"
+                      fullinertia="0.0013467 0.0026227 0.0012937 3.9114e-12 0.0012546 -1.247e-11"/>
+            <joint name="RH_KFE" axis="0 -1 0" range="-0.56374 1.4085"/>
+            <geom name="RH_Shank_visual" type="mesh" mesh="Shank" pos="0 -0.031164 0" rgba="0.69804 0.69804 0.69804 1"
+                  contype="0" conaffinity="0" group="1"/>
+            <geom name="RH_Shank_crank_collision" type="box" size="0.017 0.0085 0.04125" pos="-0.0009 -0.015582 0.0031" quat="0.986402 0 -0.164351 0" group="3"/>
+            <geom name="RH_Shank_upper_collision" type="box" size="0.0141 0.0085 0.0569" pos="0.0543 -0.015582 -0.0538" quat="0.484242 0 0.874934 0" group="3"/>
+            <geom name="RH_Shank_collision" type="box" size="0.01415 0.0085 0.0458" pos="0.1318 -0.015582 -0.1158" quat="0.374304 0 0.927306 0" group="3"/>
+            <geom name="RH_Shank_block_collision" type="box" size="0.01735 0.0155 0.02075" pos="0.1592 -0.015582 -0.1595" quat="0.749626 0 0.661862 0" group="3"/>
+
+            <body name="RH_Foot" pos="0.17048 -0.015582 -0.19164">
+              <inertial pos="0 0 0" mass="0.05447"
+                        fullinertia="1.8306e-05 2.7889e-05 1.8306e-05 0 0 0"/>
+              <geom name="RH_Foot_visual" type="cylinder" size="0.032 0.0155" quat="0.70711 0.70711 0 0"
+                    rgba="0.29804 0.29804 0.29804 1" contype="0" conaffinity="0" group="1"/>
+              <geom name="RH_Foot_collision" type="cylinder" size="0.032" fromto="0 -0.0155 0  0 0.0155 0" friction="2.0 0.01 0.001" group="3"/>
+              <site name="RH_Foot_contact" pos="0 0 0" size="0.001" rgba="1 0 0 1"/>
+            </body>
+          </body>
+        </body>
+      </body>
+    </body>
+  </worldbody>
+
+  <actuator>
+    <!-- Left Front -->
+    <motor name="LF_HAA_motor" joint="LF_HAA" ctrlrange="-50 50" gear="1"/>
+    <motor name="LF_HFE_motor" joint="LF_HFE" ctrlrange="-50 50" gear="1"/>
+    <motor name="LF_KFE_motor" joint="LF_KFE" ctrlrange="-50 50" gear="1"/>
+    <!-- Right Front -->
+    <motor name="RF_HAA_motor" joint="RF_HAA" ctrlrange="-50 50" gear="1"/>
+    <motor name="RF_HFE_motor" joint="RF_HFE" ctrlrange="-50 50" gear="1"/>
+    <motor name="RF_KFE_motor" joint="RF_KFE" ctrlrange="-50 50" gear="1"/>
+    <!-- Left Hind -->
+    <motor name="LH_HAA_motor" joint="LH_HAA" ctrlrange="-50 50" gear="1"/>
+    <motor name="LH_HFE_motor" joint="LH_HFE" ctrlrange="-50 50" gear="1"/>
+    <motor name="LH_KFE_motor" joint="LH_KFE" ctrlrange="-50 50" gear="1"/>
+    <!-- Right Hind -->
+    <motor name="RH_HAA_motor" joint="RH_HAA" ctrlrange="-50 50" gear="1"/>
+    <motor name="RH_HFE_motor" joint="RH_HFE" ctrlrange="-50 50" gear="1"/>
+    <motor name="RH_KFE_motor" joint="RH_KFE" ctrlrange="-50 50" gear="1"/>
+  </actuator>
+
+  <sensor>
+    <!-- IMU sensors on Base -->
+    <accelerometer name="imu_acc" site="imu_site"/>
+    <gyro name="imu_gyro" site="imu_site"/>
+
+    <!-- Foot contact sensors -->
+    <touch name="LF_Foot_touch" site="LF_Foot_contact"/>
+    <touch name="RF_Foot_touch" site="RF_Foot_contact"/>
+    <touch name="LH_Foot_touch" site="LH_Foot_contact"/>
+    <touch name="RH_Foot_touch" site="RH_Foot_contact"/>
+
+    <!-- Joint position/velocity sensors -->
+    <jointpos name="LF_HAA_pos" joint="LF_HAA"/>
+    <jointpos name="LF_HFE_pos" joint="LF_HFE"/>
+    <jointpos name="LF_KFE_pos" joint="LF_KFE"/>
+    <jointpos name="RF_HAA_pos" joint="RF_HAA"/>
+    <jointpos name="RF_HFE_pos" joint="RF_HFE"/>
+    <jointpos name="RF_KFE_pos" joint="RF_KFE"/>
+    <jointpos name="LH_HAA_pos" joint="LH_HAA"/>
+    <jointpos name="LH_HFE_pos" joint="LH_HFE"/>
+    <jointpos name="LH_KFE_pos" joint="LH_KFE"/>
+    <jointpos name="RH_HAA_pos" joint="RH_HAA"/>
+    <jointpos name="RH_HFE_pos" joint="RH_HFE"/>
+    <jointpos name="RH_KFE_pos" joint="RH_KFE"/>
+
+    <jointvel name="LF_HAA_vel" joint="LF_HAA"/>
+    <jointvel name="LF_HFE_vel" joint="LF_HFE"/>
+    <jointvel name="LF_KFE_vel" joint="LF_KFE"/>
+    <jointvel name="RF_HAA_vel" joint="RF_HAA"/>
+    <jointvel name="RF_HFE_vel" joint="RF_HFE"/>
+    <jointvel name="RF_KFE_vel" joint="RF_KFE"/>
+    <jointvel name="LH_HAA_vel" joint="LH_HAA"/>
+    <jointvel name="LH_HFE_vel" joint="LH_HFE"/>
+    <jointvel name="LH_KFE_vel" joint="LH_KFE"/>
+    <jointvel name="RH_HAA_vel" joint="RH_HAA"/>
+    <jointvel name="RH_HFE_vel" joint="RH_HFE"/>
+    <jointvel name="RH_KFE_vel" joint="RH_KFE"/>
+  </sensor>
+</mujoco>

@@ -52,41 +52,41 @@
           <color rgba="0.69804 0.69804 0.69804 1" />
         </material>
       </visual>
-      <!-- Hip housing AND HFE motor barrel: ONE cylinder about y, spanning the
-           whole HAA-to-HFE assembly (hip mesh y -0.0376..0.0250, barrel y
-           0.0215..0.1071 in this frame). The barrel is coaxial with the HFE
-           axis, so carrying it on the parent link is kinematically identical
-           to carrying it on the thigh, and it keeps one collider per hip
-           instead of two.
-           The housing mesh is near-symmetric in z (-0.0520..+0.0513) but its two
-           sides are not: the top is roofed by the Head deck collider (underside
-           z=+0.0455) and can never touch anything, while the underside faces
-           terrain and is in the base_contact termination list. So the cylinder
-           is r=0.047 with its axis dropped to z=-0.0045 rather than r=0.053
-           centred: bottom -0.0515 covers the real underside to within 0.5 mm,
-           top +0.0425 clears the deck by 3 mm. A symmetric shrink to r=0.044
-           would clear the deck too but leave the exposed underside 7.3 mm short.
-           The y span is deliberately NOT widened to the hip mesh's new inboard
-           end (-0.0376): under +/-30 deg HAA the inboard rim of this cylinder
-           rises to z=+0.0534, 0.5 mm under the Head handle collider, and every
-           mm added inboard pushes it into that box. The uncovered 4.4 mm sliver
-           sits inside the Base collision box anyway.
-           The last few mm of each x end stay uncovered, which is where the HAA
-           flange and the HFE interface sit - both shielded by the neighbouring
-           link.
-           x=0.060 puts the cylinder at Base x=+/-0.261, exactly where URDF-6 had
-           it (0.203 + 0.058): the HAA moved 2 mm inboard in x and the offset
-           follows, so the clearances to the Base box (front 3.5 mm, hind 1.5 mm;
-           the box is not centred, faces +0.2105/-0.2125) and to the LiDAR
-           collider ahead of it are unchanged. The Base overlap it removes is
-           filtered anyway (parent-child); this only keeps the wrappers visually
-           honest. -->
-      <collision>
-        <origin xyz="${0.060*sx} ${0.0393*sy} -0.0045" rpy="${PI/2} 0 0" />
-        <geometry>
-          <cylinder radius="0.047" length="0.145" />
-        </geometry>
-      </collision>
+      <xacro:unless value="${recovery_collision}">
+        <!-- Hip housing and HFE motor barrel, both centred on the HFE axis (x=0.065).
+             The barrel belongs to the thigh mesh but is coaxial with the HFE, so
+             carrying it here is kinematically identical.
+             Barrel: a cylinder, because its outboard end is a flat disc that a
+             capsule would either round off or overshoot by its radius. r=0.053
+             covers the motor flanges (0.0533).
+             Housing (inboard of the barrel): a sphere, because this end swings up
+             towards the carry handle under HAA. The meshes clear each other by
+             2.0 mm there and these wrappers by 2.3 mm over the whole HAA range; a
+             cylinder's rim would hit the handle. Its centre is 2.5 mm low so that it
+             covers the underside (z=-0.0515), which faces the terrain. -->
+        <collision>
+          <origin xyz="${0.065*sx} ${0.06525*sy} 0" rpy="${PI/2} 0 0" />
+          <geometry>
+            <cylinder radius="0.053" length="0.0865" />
+          </geometry>
+        </collision>
+        <collision>
+          <origin xyz="${0.065*sx} ${0.014*sy} -0.0025" rpy="0 0 0" />
+          <geometry>
+            <sphere radius="0.049" />
+          </geometry>
+        </collision>
+      </xacro:unless>
+      <xacro:if value="${recovery_collision}">
+        <!-- Only the housing, as the walking model's sphere: the barrel is on the
+             thigh. A cylinder here would hit the carry handle at full HAA. -->
+        <collision>
+          <origin xyz="${0.065*sx} ${0.014*sy} -0.0025" rpy="0 0 0" />
+          <geometry>
+            <sphere radius="0.049" />
+          </geometry>
+        </collision>
+      </xacro:if>
     </link>
 
     <joint name="${side}${FH}_HAA" type="revolute">
@@ -115,8 +115,9 @@
          HFE is gone; the barrel's rear face pulled in 1.7 mm) and its inertia is
          now an exact left/right mirror, so one signed block replaces URDF-6's
          separate L/R values.
-         The HFE motor barrel lives on the hip link (one cylinder for the whole
-         HAA-to-HFE assembly), so the thigh carries only the slim leg member. -->
+         In the walking collision model the HFE motor barrel lives on the hip link
+         (one cylinder for the whole HAA-to-HFE assembly), so the thigh carries only
+         the slim leg member; the recovery model has it here. -->
     <link name="${side}${FH}_Thigh">
       <inertial>
         <origin xyz="-0.024065 ${0.049498*sy} -0.02468" rpy="0 0 0" />
@@ -133,18 +134,51 @@
           <color rgba="0.69804 0.69804 0.69804 1" />
         </material>
       </visual>
-      <!-- Slim leg member: box pitched about y onto the HFE->KFE line
-           (atan2(-0.15715, -0.20082) = -2.4776 rad), shortened at the knee end
-           where the shank's coaxial knee cylinder takes over. y is the strut's
-           centre plane, measured on the mesh (mid-strut y 0.0661..0.0801, 14 mm
-           wide) = the KFE origin's 0.057518 plus the shank frame's 0.015582
-           foot offset. -->
-      <collision>
-        <origin xyz="-0.1121 ${0.0731*sy} -0.1091" rpy="0 -2.4776 0" />
-        <geometry>
-          <box size="0.052 0.016 0.170" />
-        </geometry>
-      </collision>
+      <xacro:unless value="${recovery_collision}">
+        <!-- Slim leg member: box pitched about y onto the HFE->KFE line
+             (atan2(-0.15715, -0.20082) = -2.4776 rad), shortened at the knee end
+             where the shank's coaxial knee cylinder takes over, and reaching into
+             the hip barrel at the top (Hip and Thigh are joined, so every engine
+             ignores that overlap). y is the strut's
+             centre plane, measured on the mesh (mid-strut y 0.0661..0.0801, 14 mm
+             wide) = the KFE origin's 0.057518 plus the shank frame's 0.015582
+             foot offset. -->
+        <collision>
+          <origin xyz="-0.1029 ${0.0731*sy} -0.0973" rpy="0 -2.4776 0" />
+          <geometry>
+            <box size="0.052 0.016 0.200" />
+          </geometry>
+        </collision>
+      </xacro:unless>
+      <xacro:if value="${recovery_collision}">
+        <!-- Motor housing, strut, knee fork and its rounded end. The boxes are
+             fitted to the mesh's side outline (95% overlap); their thicknesses
+             are the mesh's (strut 14 mm, fork 31 mm). -->
+        <collision>
+          <origin xyz="0 ${0.0443*sy} 0" rpy="${PI/2} 0 0" />
+          <geometry>
+            <cylinder radius="0.0535" length="0.0806" />
+          </geometry>
+        </collision>
+        <collision>
+          <origin xyz="-0.0933 ${0.0731*sy} -0.0853" rpy="0 -2.4776 0" />
+          <geometry>
+            <box size="0.0524 0.014 0.2122" />
+          </geometry>
+        </collision>
+        <collision>
+          <origin xyz="-0.1578 ${0.0731*sy} -0.1757" rpy="0 3.1117 0" />
+          <geometry>
+            <box size="0.0434 0.031 0.0414" />
+          </geometry>
+        </collision>
+        <collision>
+          <origin xyz="-0.15715 ${0.0731*sy} -0.20082" rpy="${PI/2} 0 0" />
+          <geometry>
+            <cylinder radius="0.020" length="0.031" />
+          </geometry>
+        </collision>
+      </xacro:if>
     </link>
 
     <joint name="${side}${FH}_HFE" type="revolute">
@@ -187,27 +221,67 @@
           <color rgba="0.69804 0.69804 0.69804 1" />
         </material>
       </visual>
-      <!-- Slim leg member: box pitched onto the KFE->foot line
-           (atan2(0.17048, -0.19164) = +2.4146 rad; URDF-6: 2.4094), 0.040 wide
-           in the box's x because the strut is curved and 0.020 left the outer
-           ~25 mm of its sweep uncovered. Centred on the foot plane y=0.015582
-           (strut mesh y 0.0001..0.0311). -->
-      <collision>
-        <origin xyz="0.0897 ${0.015582*sy} -0.0938" rpy="0 2.4146 0" />
-        <geometry>
-          <box size="0.040 0.017 0.180" />
-        </geometry>
-      </collision>
-      <!-- Knee filler: cylinder coaxial with the KFE axis, so it is invariant
-           under knee bend and bridges the thigh/shank gap for external contacts
-           without ever self-colliding with either. Centred on the knee's own
-           y (mesh 0.0071..0.0241 at the joint, 17 mm wide). -->
-      <collision>
-        <origin xyz="0 ${0.015582*sy} 0" rpy="${PI/2} 0 0" />
-        <geometry>
-          <cylinder radius="0.030" length="0.019" />
-        </geometry>
-      </collision>
+      <xacro:unless value="${recovery_collision}">
+        <!-- The strut is bowed, by up to 20 mm off the straight KFE->foot line, so
+             two boxes follow it: the upper one tilted 17 deg from that line, the
+             lower one parallel to it, 16.5 mm forward, and reaching into the foot
+             sphere. The lower box is 4 mm slimmer than the strut: with the knee
+             folded to its 1.4085 limit it clears the hip barrel by 1.8 mm (the
+             meshes by 0.1 mm), and Hip<->Shank is a pair no engine filters by
+             default. Boxes and not capsules: the strut is a plate, 17 mm
+             thick and 33 mm wide. Centred on the foot plane y=0.015582. -->
+        <collision>
+          <origin xyz="0.0454 ${0.015582*sy} -0.0480" rpy="0 2.1179 0" />
+          <geometry>
+            <box size="0.033 0.017 0.092" />
+          </geometry>
+        </collision>
+        <collision>
+          <origin xyz="0.1253 ${0.015582*sy} -0.1161" rpy="0 2.4146 0" />
+          <geometry>
+            <box size="0.029 0.017 0.130" />
+          </geometry>
+        </collision>
+      </xacro:unless>
+      <xacro:unless value="${recovery_collision}">
+        <!-- Knee: cylinder coaxial with the KFE axis, so it is invariant under knee
+             bend. 31 mm long, the width of the thigh's fork around the shank
+             (thigh mesh y 0.0576..0.0886). -->
+        <collision>
+          <origin xyz="0 ${0.015582*sy} 0" rpy="${PI/2} 0 0" />
+          <geometry>
+            <cylinder radius="0.030" length="0.031" />
+          </geometry>
+        </collision>
+      </xacro:unless>
+      <xacro:if value="${recovery_collision}">
+        <!-- Crank above the knee, two boxes along the bow, and the block above the
+             foot. Fitted to the mesh's side outline (95% overlap). -->
+        <collision>
+          <origin xyz="-0.0009 ${0.015582*sy} 0.0031" rpy="0 -0.3302 0" />
+          <geometry>
+            <box size="0.034 0.017 0.0825" />
+          </geometry>
+        </collision>
+        <collision>
+          <origin xyz="0.0543 ${0.015582*sy} -0.0538" rpy="0 2.1306 0" />
+          <geometry>
+            <box size="0.0282 0.017 0.1138" />
+          </geometry>
+        </collision>
+        <collision>
+          <origin xyz="0.1318 ${0.015582*sy} -0.1158" rpy="0 2.3743 0" />
+          <geometry>
+            <box size="0.0283 0.017 0.0916" />
+          </geometry>
+        </collision>
+        <collision>
+          <origin xyz="0.1592 ${0.015582*sy} -0.1595" rpy="0 1.4466 0" />
+          <geometry>
+            <box size="0.0347 0.031 0.0415" />
+          </geometry>
+        </collision>
+      </xacro:if>
     </link>
 
     <joint name="${side}${FH}_KFE" type="revolute">
@@ -242,12 +316,24 @@
           <color rgba="0.29804 0.29804 0.29804 1" />
         </material>
       </visual>
-      <collision>
-        <origin xyz="0 0 0" rpy="0 0 0" />
-        <geometry>
-          <sphere radius="0.032" />
-        </geometry>
-      </collision>
+      <xacro:unless value="${recovery_collision}">
+        <collision>
+          <origin xyz="0 0 0" rpy="0 0 0" />
+          <geometry>
+            <sphere radius="0.032" />
+          </geometry>
+        </collision>
+      </xacro:unless>
+      <xacro:if value="${recovery_collision}">
+        <!-- The foot's real outline. The sphere sticks out 16 mm past each side of
+             the 31 mm wide foot, which matters once the leg lies on its side. -->
+        <collision>
+          <origin xyz="0 0 0" rpy="${PI/2} 0 0" />
+          <geometry>
+            <cylinder radius="0.032" length="0.031" />
+          </geometry>
+        </collision>
+      </xacro:if>
     </link>
 
     <joint name="${side}${FH}_Shank_2_Foot" type="fixed">

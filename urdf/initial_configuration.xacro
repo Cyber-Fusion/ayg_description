@@ -9,8 +9,8 @@
 
         lying_down: knee near its 1.4085 limit, hip folded so the foot sits
         under the HFE (foot 3 mm ahead of it). Base 0.1196 m, i.e. 32 mm of
-        belly clearance under the trunk collision box - folded as far as the
-        knee limit allows.
+        clearance under the feet of the Base (58 mm under the trunk) - folded as
+        far as the knee limit allows.
     -->
     <xacro:if value="${initial_configuration == 'lying_down'}">
         <xacro:ros2_control_joint joint_name="LF_HAA" effort_lim="${effort_lim}" initial_value=" 0.00"/>
