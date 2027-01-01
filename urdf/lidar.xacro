@@ -62,21 +62,21 @@
   <xacro:property name="lidar_yaw" value="${-M_PI/2}"/>
 
   <!--
-    Collision cylinder for the sensor + its aperture shroud, coaxial with the
-    spin axis (see the Head link below). Distances are along that axis from the
-    Head origin, same convention as the mount geometry above.
-      0.132 -> where the bracket's near-axis material starts (measured); the
-               CAD mount face at 0.108 is further in, shrouded by the cage and
-               close enough to the front hips that a cylinder reaching it
-               overlaps them at every HAA angle
-      0.235 -> front of the aperture shroud
-      0.033 -> covers the O62.5 mm dome (r 0.03125) and the 64.3 mm aperture
-               (r 0.03215)
+    Collision of the sensor, measured on Head.STL, NOT derived from the mount
+    geometry above. In the mesh the sensor is 73 mm long and 62.4 mm in diameter,
+    as the JT128, and has the 22.62 deg pitch above, but its mounting face is
+    centred at (0.13457, 0, -0.04155): 35 mm further forward in x than the
+    0.108 m along an axis through the Head origin gives, at the same z. A
+    collision built on that axis ends up 13 mm below the sensor.
+      lidar_col_face -> centre of the mounting face
+      lidar_col_tip  -> centre of the spherical front, 54.8 mm along the axis
+      lidar_col_r    -> covers the body (r 0.0312) and most of the guard bars
+                        crossing in front of the dome
   -->
-  <xacro:property name="lidar_col_s0" value="0.132"/>
-  <xacro:property name="lidar_col_s1" value="0.235"/>
+  <xacro:property name="lidar_col_face_x" value="0.13457"/>
+  <xacro:property name="lidar_col_face_z" value="-0.04155"/>
+  <xacro:property name="lidar_col_len" value="0.0548"/>
   <xacro:property name="lidar_col_r" value="0.033"/>
-  <xacro:property name="lidar_col_mid" value="${(lidar_col_s0 + lidar_col_s1)/2}"/>
 
   <!--
     Massless reference frame for TF purposes only. An explicit epsilon-mass
@@ -113,67 +113,82 @@
       </material>
     </visual>
     <!--
-      Collision as two primitives, each shaped like the thing it stands for: a
-      box for the carry handle on top, a cylinder for the LiDAR below it. The
-      head mesh fills only ~10% of its 0.226 x 0.144 x 0.116 bounding box (it
-      is an open bracket cage; 10.4% measured on URDF-6), so a single wrapping
-      box would claim a great deal of empty space on a part that protrudes
-      0.21 m ahead of the chassis. Since this is the body that strikes
-      obstacles, and near-field obstacle response is the open problem, shape
-      faithfulness is worth the extra primitive.
-      Measured sub-regions, in the Head frame (URDF-7; only the cage width
-      changed from URDF-6, +/-0.067 -> +/-0.072):
-        handle x 0.000..0.226  y +/-0.045  z  0.000..0.008
-        cage   x 0.113..0.152  y +/-0.072  z -0.092..-0.006
-        shroud x 0.165..0.230  y +/-0.032  z -0.093..-0.029  (coaxial with the
-               spin axis; its 64.4 mm width is the CAD aperture, 64.3 mm)
-      The thin strut below the handle (x 0.008..0.113, y +/-0.010) is left out:
-      it is tucked under the handle box and is not a plausible contact point.
-      The cage's side walls (|y| 0.033..0.072) are left out too: they are thin
-      sheet either side of the sensor, and wrapping them cost a 611 cm3 box.
+      Collision, measured on Head.STL (Head frame). The mesh is an open bracket
+      that fills ~10% of its bounding box, so each part gets its own shape:
+        handle  x 0.000..0.226   y +/-0.045  z  0.000..0.008   box
+        mount   x 0.1235..0.1534 y +/-0.072  z -0.043..0.000   box (the two
+                blocks either side of the sensor, and the bracket between them)
+        sensor  cylinder plus a sphere at its front end, i.e. a capsule with a flat
+                mounting face. URDF has no capsule (urdfdom rejects the element);
+                mujoco/ayg.xml uses a real one.
+      These are the walking shapes; collision_model:=recovery changes the sensor's
+      and adds the parts they leave out. One of those is the 20 x 5 mm strut under
+      the head (x 0.008..0.1225, z -0.108..-0.103), which lies between the two front
+      hips, 6 mm below them.
 
-      The top box is the CARRY HANDLE above the LiDAR, sized to the part rather
-      than to the head's bounding box: 8 mm thick (the measured plate is
-      z 0.000..0.008, not the 0.0125 an earlier revision claimed) and y +/-0.045
-      (the two rails and the centre spine span 0.090, not 0.110). It runs the
-      full length of the head, x 0.000..0.226, back to the chassis.
-
-      It is seated 4 mm ABOVE the measured plate, at Base-frame z 0.0540..0.0620
-      rather than 0.0500..0.0580, so its top face is flush with the Base
-      collision box's top surface (+0.0620). Reason: the handle's rear passes
-      over the two front hips, and Head is a separate rigid body
-      (merge_fixed_joints=False), so Head<->Hip is a non-adjacent pair PhysX
-      leaves active - it feeds both head_contact and base_contact (the hips are
-      in that termination's body list). Under HAA the hip cylinder's inboard end
-      swings up to z=+0.0534, which lands inside the plate's true 0.0500..0.0580
-      band; the cylinder comes up INTO the handle rather than passing under it,
-      so no thinning or narrowing clears it. Lifting the box to start at 0.0540
-      does, across the whole HAA range (-30..+30 deg on both front legs), with
-      0.5 mm to spare over the 0.0535 boundary - and without shortening the
-      handle or shrinking the hip cylinder below the coverage its exposed
-      underside needs.
-      The real parts never touch: Head.STL to LF_Hip.STL holds 2.0 mm at every
-      HAA angle, so this is wrapper-vs-wrapper, not a hardware constraint. The
-      offset trades the plate's lower 4 mm for 4 mm of air beneath the chassis
-      top plane, both shielded approaches.
+      Head is its own rigid body, so Head<->Hip contacts are active and feed
+      terminations in cf_lab. Over the whole HAA range the front hips clear the
+      handle by 2.3 mm and the mount by 3.8 mm.
     -->
     <collision>
-      <origin xyz="0.113 0 0.008" rpy="0 0 0"/>
+      <origin xyz="0.113 0 0.004" rpy="0 0 0"/>
       <geometry>
         <box size="0.226 0.090 0.008"/>
       </geometry>
     </collision>
-    <!-- LiDAR: one cylinder on the spin axis, replacing the pod + nose boxes it
-         used to take (823 -> 352 cm3). rpy sends the cylinder's own +z onto the
-         axis direction (12/13, 0, -5/13); the origin is the span's midpoint
-         measured along that axis from the Head origin. -->
     <collision>
-      <origin xyz="${lidar_col_mid * cos(lidar_pitch)} 0 ${-lidar_col_mid * sin(lidar_pitch)}"
-              rpy="0 ${M_PI/2 + lidar_pitch} 0"/>
+      <origin xyz="0.1385 0 -0.0215" rpy="0 0 0"/>
       <geometry>
-        <cylinder radius="${lidar_col_r}" length="${lidar_col_s1 - lidar_col_s0}"/>
+        <box size="0.030 0.144 0.043"/>
       </geometry>
     </collision>
+    <xacro:unless value="${recovery_collision}">
+      <collision>
+        <origin xyz="${lidar_col_face_x + lidar_col_len/2 * cos(lidar_pitch)} 0 ${lidar_col_face_z - lidar_col_len/2 * sin(lidar_pitch)}"
+                rpy="0 ${M_PI/2 + lidar_pitch} 0"/>
+        <geometry>
+          <cylinder radius="${lidar_col_r}" length="${lidar_col_len}"/>
+        </geometry>
+      </collision>
+      <collision>
+        <origin xyz="${lidar_col_face_x + lidar_col_len * cos(lidar_pitch)} 0 ${lidar_col_face_z - lidar_col_len * sin(lidar_pitch)}"
+                rpy="0 0 0"/>
+        <geometry>
+          <sphere radius="${lidar_col_r}"/>
+        </geometry>
+      </collision>
+    </xacro:unless>
+    <xacro:if value="${recovery_collision}">
+      <!-- The sensor with the four guard bars crossing over its dome (a box as wide as
+           the bars, and a sphere at the front), the wider front rim of the carry
+           handle, and the strut under the head. -->
+      <collision>
+        <origin xyz="${lidar_col_face_x + 0.02915 * cos(lidar_pitch)} 0 ${lidar_col_face_z - 0.02915 * sin(lidar_pitch)}"
+                rpy="0 ${lidar_pitch} 0"/>
+        <geometry>
+          <box size="0.0583 0.061 0.061"/>
+        </geometry>
+      </collision>
+      <collision>
+        <origin xyz="${lidar_col_face_x + 0.0556 * cos(lidar_pitch)} 0 ${lidar_col_face_z - 0.0556 * sin(lidar_pitch)}"
+                rpy="0 0 0"/>
+        <geometry>
+          <sphere radius="0.033"/>
+        </geometry>
+      </collision>
+      <collision>
+        <origin xyz="0.198 0 0.001" rpy="0 0 0"/>
+        <geometry>
+          <box size="0.048 0.106 0.014"/>
+        </geometry>
+      </collision>
+      <collision>
+        <origin xyz="0.045 0 -0.104" rpy="0 0 0"/>
+        <geometry>
+          <box size="0.090 0.020 0.008"/>
+        </geometry>
+      </collision>
+    </xacro:if>
   </link>
 
   <!-- Export Base_2_Head, verbatim. No rotation: the head is a plain rigid

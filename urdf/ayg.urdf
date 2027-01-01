@@ -210,10 +210,8 @@
            mass/inertia (no separate Battery links), so the trunk is a single
            rigid body. Whole-robot CAD mass 23.809 kg across 20 links. The mass
            and inertia diagonal below add the extra_base_mass allowance defined
-           above, spread uniformly over the collision box; the
-           origin and products of inertia are the CAD export's. The Base mesh
-           envelope is unchanged from URDF-6, so the collision box below still
-           fits. -->
+           above, spread uniformly over the Base envelope; the
+           origin and products of inertia are the CAD export's. -->
       <origin rpy="0 0 0" xyz="-0.0005817 -1.9934E-05 -0.0020067"/>
       <mass value="12.02"/>
       <inertia ixx="0.042114" ixy="-3.4801E-06" ixz="8.3812E-05" iyy="0.049341" iyz="0.00043953" izz="0.075284"/>
@@ -227,15 +225,52 @@
         <color rgba="0.69804 0.69804 0.69804 1"/>
       </material>
     </visual>
-    <!-- Trunk collision: axis-aligned box wrapping the Base mesh body. Measured
-         AABB is 0.423 x 0.239 x 0.180 (x -0.2125..0.2105, y +/-0.1195,
-         z -0.088..0.092), but everything above z=0.062 is a single 8 mm rear tab
-         at x~-0.208, so the box stops there (z -0.088..0.062, centred -0.013)
-         rather than over-claiming the empty space beside the tab. -->
+    <!-- Collision: one box for the trunk, one for each of the four feet under it
+         and one for the rear carry handle, all on this link. Shapes of one
+         rigid body never collide with each other (PhysX, MuJoCo, Gazebo), so
+         they need no self-collision filter; splitting the feet into their own
+         links would.
+         The Base mesh AABB is 0.423 x 0.239 x 0.180 (x -0.2125..0.2105,
+         y +/-0.1195, z -0.088..0.092). Everything above z=0.062 is the 8 mm
+         thick rear handle at x~-0.208; everything below z=-0.0615 (the
+         underside of the corner brackets) is the feet. So the trunk box spans
+         z +/-0.062. Its end faces are at x=+/-0.2105: the last 2 mm at the rear
+         are only the handle's tab, and covering them would bring the box into
+         contact with the hind thigh motors, which clear the trunk by 2 mm. -->
     <collision>
-      <origin rpy="0 0 0" xyz="-0.001 0 -0.013"/>
+      <origin rpy="0 0 0" xyz="0 0 0"/>
       <geometry>
-        <box size="0.423 0.239 0.15"/>
+        <box size="0.421 0.239 0.124"/>
+      </geometry>
+    </collision>
+    <collision>
+      <origin rpy="0 0 0" xyz="-0.2085 0 0.077"/>
+      <geometry>
+        <box size="0.008 0.119 0.030"/>
+      </geometry>
+    </collision>
+    <collision>
+      <origin rpy="0 0 0" xyz="0.113 0.091 -0.073"/>
+      <geometry>
+        <box size="0.076 0.020 0.030"/>
+      </geometry>
+    </collision>
+    <collision>
+      <origin rpy="0 0 0" xyz="0.113 -0.091 -0.073"/>
+      <geometry>
+        <box size="0.076 0.020 0.030"/>
+      </geometry>
+    </collision>
+    <collision>
+      <origin rpy="0 0 0" xyz="-0.113 0.091 -0.073"/>
+      <geometry>
+        <box size="0.076 0.020 0.030"/>
+      </geometry>
+    </collision>
+    <collision>
+      <origin rpy="0 0 0" xyz="-0.113 -0.091 -0.073"/>
+      <geometry>
+        <box size="0.076 0.020 0.030"/>
       </geometry>
     </collision>
   </link>
@@ -305,39 +340,27 @@
         <color rgba="0.69804 0.69804 0.69804 1"/>
       </material>
     </visual>
-    <!-- Hip housing AND HFE motor barrel: ONE cylinder about y, spanning the
-           whole HAA-to-HFE assembly (hip mesh y -0.0376..0.0250, barrel y
-           0.0215..0.1071 in this frame). The barrel is coaxial with the HFE
-           axis, so carrying it on the parent link is kinematically identical
-           to carrying it on the thigh, and it keeps one collider per hip
-           instead of two.
-           The housing mesh is near-symmetric in z (-0.0520..+0.0513) but its two
-           sides are not: the top is roofed by the Head deck collider (underside
-           z=+0.0455) and can never touch anything, while the underside faces
-           terrain and is in the base_contact termination list. So the cylinder
-           is r=0.047 with its axis dropped to z=-0.0045 rather than r=0.053
-           centred: bottom -0.0515 covers the real underside to within 0.5 mm,
-           top +0.0425 clears the deck by 3 mm. A symmetric shrink to r=0.044
-           would clear the deck too but leave the exposed underside 7.3 mm short.
-           The y span is deliberately NOT widened to the hip mesh's new inboard
-           end (-0.0376): under +/-30 deg HAA the inboard rim of this cylinder
-           rises to z=+0.0534, 0.5 mm under the Head handle collider, and every
-           mm added inboard pushes it into that box. The uncovered 4.4 mm sliver
-           sits inside the Base collision box anyway.
-           The last few mm of each x end stay uncovered, which is where the HAA
-           flange and the HFE interface sit - both shielded by the neighbouring
-           link.
-           x=0.060 puts the cylinder at Base x=+/-0.261, exactly where URDF-6 had
-           it (0.203 + 0.058): the HAA moved 2 mm inboard in x and the offset
-           follows, so the clearances to the Base box (front 3.5 mm, hind 1.5 mm;
-           the box is not centred, faces +0.2105/-0.2125) and to the LiDAR
-           collider ahead of it are unchanged. The Base overlap it removes is
-           filtered anyway (parent-child); this only keeps the wrappers visually
-           honest. -->
+    <!-- Hip housing and HFE motor barrel, both centred on the HFE axis (x=0.065).
+             The barrel belongs to the thigh mesh but is coaxial with the HFE, so
+             carrying it here is kinematically identical.
+             Barrel: a cylinder, because its outboard end is a flat disc that a
+             capsule would either round off or overshoot by its radius. r=0.053
+             covers the motor flanges (0.0533).
+             Housing (inboard of the barrel): a sphere, because this end swings up
+             towards the carry handle under HAA. The meshes clear each other by
+             2.0 mm there and these wrappers by 2.3 mm over the whole HAA range; a
+             cylinder's rim would hit the handle. Its centre is 2.5 mm low so that it
+             covers the underside (z=-0.0515), which faces the terrain. -->
     <collision>
-      <origin rpy="1.5707963267948966 0 0" xyz="0.06 0.0393 -0.0045"/>
+      <origin rpy="1.5707963267948966 0 0" xyz="0.065 0.06525 0"/>
       <geometry>
-        <cylinder length="0.145" radius="0.047"/>
+        <cylinder length="0.0865" radius="0.053"/>
+      </geometry>
+    </collision>
+    <collision>
+      <origin rpy="0 0 0" xyz="0.065 0.014 -0.0025"/>
+      <geometry>
+        <sphere radius="0.049"/>
       </geometry>
     </collision>
   </link>
@@ -356,8 +379,9 @@
          HFE is gone; the barrel's rear face pulled in 1.7 mm) and its inertia is
          now an exact left/right mirror, so one signed block replaces URDF-6's
          separate L/R values.
-         The HFE motor barrel lives on the hip link (one cylinder for the whole
-         HAA-to-HFE assembly), so the thigh carries only the slim leg member. -->
+         In the walking collision model the HFE motor barrel lives on the hip link
+         (one cylinder for the whole HAA-to-HFE assembly), so the thigh carries only
+         the slim leg member; the recovery model has it here. -->
   <link name="LF_Thigh">
     <inertial>
       <origin rpy="0 0 0" xyz="-0.024065 0.049498 -0.02468"/>
@@ -374,15 +398,17 @@
       </material>
     </visual>
     <!-- Slim leg member: box pitched about y onto the HFE->KFE line
-           (atan2(-0.15715, -0.20082) = -2.4776 rad), shortened at the knee end
-           where the shank's coaxial knee cylinder takes over. y is the strut's
-           centre plane, measured on the mesh (mid-strut y 0.0661..0.0801, 14 mm
-           wide) = the KFE origin's 0.057518 plus the shank frame's 0.015582
-           foot offset. -->
+             (atan2(-0.15715, -0.20082) = -2.4776 rad), shortened at the knee end
+             where the shank's coaxial knee cylinder takes over, and reaching into
+             the hip barrel at the top (Hip and Thigh are joined, so every engine
+             ignores that overlap). y is the strut's
+             centre plane, measured on the mesh (mid-strut y 0.0661..0.0801, 14 mm
+             wide) = the KFE origin's 0.057518 plus the shank frame's 0.015582
+             foot offset. -->
     <collision>
-      <origin rpy="0 -2.4776 0" xyz="-0.1121 0.0731 -0.1091"/>
+      <origin rpy="0 -2.4776 0" xyz="-0.1029 0.0731 -0.0973"/>
       <geometry>
-        <box size="0.052 0.016 0.170"/>
+        <box size="0.052 0.016 0.200"/>
       </geometry>
     </collision>
   </link>
@@ -416,25 +442,33 @@
         <color rgba="0.69804 0.69804 0.69804 1"/>
       </material>
     </visual>
-    <!-- Slim leg member: box pitched onto the KFE->foot line
-           (atan2(0.17048, -0.19164) = +2.4146 rad; URDF-6: 2.4094), 0.040 wide
-           in the box's x because the strut is curved and 0.020 left the outer
-           ~25 mm of its sweep uncovered. Centred on the foot plane y=0.015582
-           (strut mesh y 0.0001..0.0311). -->
+    <!-- The strut is bowed, by up to 20 mm off the straight KFE->foot line, so
+             two boxes follow it: the upper one tilted 17 deg from that line, the
+             lower one parallel to it, 16.5 mm forward, and reaching into the foot
+             sphere. The lower box is 4 mm slimmer than the strut: with the knee
+             folded to its 1.4085 limit it clears the hip barrel by 1.8 mm (the
+             meshes by 0.1 mm), and Hip<->Shank is a pair no engine filters by
+             default. Boxes and not capsules: the strut is a plate, 17 mm
+             thick and 33 mm wide. Centred on the foot plane y=0.015582. -->
     <collision>
-      <origin rpy="0 2.4146 0" xyz="0.0897 0.015582 -0.0938"/>
+      <origin rpy="0 2.1179 0" xyz="0.0454 0.015582 -0.0480"/>
       <geometry>
-        <box size="0.040 0.017 0.180"/>
+        <box size="0.033 0.017 0.092"/>
       </geometry>
     </collision>
-    <!-- Knee filler: cylinder coaxial with the KFE axis, so it is invariant
-           under knee bend and bridges the thigh/shank gap for external contacts
-           without ever self-colliding with either. Centred on the knee's own
-           y (mesh 0.0071..0.0241 at the joint, 17 mm wide). -->
+    <collision>
+      <origin rpy="0 2.4146 0" xyz="0.1253 0.015582 -0.1161"/>
+      <geometry>
+        <box size="0.029 0.017 0.130"/>
+      </geometry>
+    </collision>
+    <!-- Knee: cylinder coaxial with the KFE axis, so it is invariant under knee
+             bend. 31 mm long, the width of the thigh's fork around the shank
+             (thigh mesh y 0.0576..0.0886). -->
     <collision>
       <origin rpy="1.5707963267948966 0 0" xyz="0 0.015582 0"/>
       <geometry>
-        <cylinder length="0.019" radius="0.030"/>
+        <cylinder length="0.031" radius="0.030"/>
       </geometry>
     </collision>
   </link>
@@ -500,39 +534,27 @@
         <color rgba="0.69804 0.69804 0.69804 1"/>
       </material>
     </visual>
-    <!-- Hip housing AND HFE motor barrel: ONE cylinder about y, spanning the
-           whole HAA-to-HFE assembly (hip mesh y -0.0376..0.0250, barrel y
-           0.0215..0.1071 in this frame). The barrel is coaxial with the HFE
-           axis, so carrying it on the parent link is kinematically identical
-           to carrying it on the thigh, and it keeps one collider per hip
-           instead of two.
-           The housing mesh is near-symmetric in z (-0.0520..+0.0513) but its two
-           sides are not: the top is roofed by the Head deck collider (underside
-           z=+0.0455) and can never touch anything, while the underside faces
-           terrain and is in the base_contact termination list. So the cylinder
-           is r=0.047 with its axis dropped to z=-0.0045 rather than r=0.053
-           centred: bottom -0.0515 covers the real underside to within 0.5 mm,
-           top +0.0425 clears the deck by 3 mm. A symmetric shrink to r=0.044
-           would clear the deck too but leave the exposed underside 7.3 mm short.
-           The y span is deliberately NOT widened to the hip mesh's new inboard
-           end (-0.0376): under +/-30 deg HAA the inboard rim of this cylinder
-           rises to z=+0.0534, 0.5 mm under the Head handle collider, and every
-           mm added inboard pushes it into that box. The uncovered 4.4 mm sliver
-           sits inside the Base collision box anyway.
-           The last few mm of each x end stay uncovered, which is where the HAA
-           flange and the HFE interface sit - both shielded by the neighbouring
-           link.
-           x=0.060 puts the cylinder at Base x=+/-0.261, exactly where URDF-6 had
-           it (0.203 + 0.058): the HAA moved 2 mm inboard in x and the offset
-           follows, so the clearances to the Base box (front 3.5 mm, hind 1.5 mm;
-           the box is not centred, faces +0.2105/-0.2125) and to the LiDAR
-           collider ahead of it are unchanged. The Base overlap it removes is
-           filtered anyway (parent-child); this only keeps the wrappers visually
-           honest. -->
+    <!-- Hip housing and HFE motor barrel, both centred on the HFE axis (x=0.065).
+             The barrel belongs to the thigh mesh but is coaxial with the HFE, so
+             carrying it here is kinematically identical.
+             Barrel: a cylinder, because its outboard end is a flat disc that a
+             capsule would either round off or overshoot by its radius. r=0.053
+             covers the motor flanges (0.0533).
+             Housing (inboard of the barrel): a sphere, because this end swings up
+             towards the carry handle under HAA. The meshes clear each other by
+             2.0 mm there and these wrappers by 2.3 mm over the whole HAA range; a
+             cylinder's rim would hit the handle. Its centre is 2.5 mm low so that it
+             covers the underside (z=-0.0515), which faces the terrain. -->
     <collision>
-      <origin rpy="1.5707963267948966 0 0" xyz="0.06 -0.0393 -0.0045"/>
+      <origin rpy="1.5707963267948966 0 0" xyz="0.065 -0.06525 0"/>
       <geometry>
-        <cylinder length="0.145" radius="0.047"/>
+        <cylinder length="0.0865" radius="0.053"/>
+      </geometry>
+    </collision>
+    <collision>
+      <origin rpy="0 0 0" xyz="0.065 -0.014 -0.0025"/>
+      <geometry>
+        <sphere radius="0.049"/>
       </geometry>
     </collision>
   </link>
@@ -551,8 +573,9 @@
          HFE is gone; the barrel's rear face pulled in 1.7 mm) and its inertia is
          now an exact left/right mirror, so one signed block replaces URDF-6's
          separate L/R values.
-         The HFE motor barrel lives on the hip link (one cylinder for the whole
-         HAA-to-HFE assembly), so the thigh carries only the slim leg member. -->
+         In the walking collision model the HFE motor barrel lives on the hip link
+         (one cylinder for the whole HAA-to-HFE assembly), so the thigh carries only
+         the slim leg member; the recovery model has it here. -->
   <link name="RF_Thigh">
     <inertial>
       <origin rpy="0 0 0" xyz="-0.024065 -0.049498 -0.02468"/>
@@ -569,15 +592,17 @@
       </material>
     </visual>
     <!-- Slim leg member: box pitched about y onto the HFE->KFE line
-           (atan2(-0.15715, -0.20082) = -2.4776 rad), shortened at the knee end
-           where the shank's coaxial knee cylinder takes over. y is the strut's
-           centre plane, measured on the mesh (mid-strut y 0.0661..0.0801, 14 mm
-           wide) = the KFE origin's 0.057518 plus the shank frame's 0.015582
-           foot offset. -->
+             (atan2(-0.15715, -0.20082) = -2.4776 rad), shortened at the knee end
+             where the shank's coaxial knee cylinder takes over, and reaching into
+             the hip barrel at the top (Hip and Thigh are joined, so every engine
+             ignores that overlap). y is the strut's
+             centre plane, measured on the mesh (mid-strut y 0.0661..0.0801, 14 mm
+             wide) = the KFE origin's 0.057518 plus the shank frame's 0.015582
+             foot offset. -->
     <collision>
-      <origin rpy="0 -2.4776 0" xyz="-0.1121 -0.0731 -0.1091"/>
+      <origin rpy="0 -2.4776 0" xyz="-0.1029 -0.0731 -0.0973"/>
       <geometry>
-        <box size="0.052 0.016 0.170"/>
+        <box size="0.052 0.016 0.200"/>
       </geometry>
     </collision>
   </link>
@@ -611,25 +636,33 @@
         <color rgba="0.69804 0.69804 0.69804 1"/>
       </material>
     </visual>
-    <!-- Slim leg member: box pitched onto the KFE->foot line
-           (atan2(0.17048, -0.19164) = +2.4146 rad; URDF-6: 2.4094), 0.040 wide
-           in the box's x because the strut is curved and 0.020 left the outer
-           ~25 mm of its sweep uncovered. Centred on the foot plane y=0.015582
-           (strut mesh y 0.0001..0.0311). -->
+    <!-- The strut is bowed, by up to 20 mm off the straight KFE->foot line, so
+             two boxes follow it: the upper one tilted 17 deg from that line, the
+             lower one parallel to it, 16.5 mm forward, and reaching into the foot
+             sphere. The lower box is 4 mm slimmer than the strut: with the knee
+             folded to its 1.4085 limit it clears the hip barrel by 1.8 mm (the
+             meshes by 0.1 mm), and Hip<->Shank is a pair no engine filters by
+             default. Boxes and not capsules: the strut is a plate, 17 mm
+             thick and 33 mm wide. Centred on the foot plane y=0.015582. -->
     <collision>
-      <origin rpy="0 2.4146 0" xyz="0.0897 -0.015582 -0.0938"/>
+      <origin rpy="0 2.1179 0" xyz="0.0454 -0.015582 -0.0480"/>
       <geometry>
-        <box size="0.040 0.017 0.180"/>
+        <box size="0.033 0.017 0.092"/>
       </geometry>
     </collision>
-    <!-- Knee filler: cylinder coaxial with the KFE axis, so it is invariant
-           under knee bend and bridges the thigh/shank gap for external contacts
-           without ever self-colliding with either. Centred on the knee's own
-           y (mesh 0.0071..0.0241 at the joint, 17 mm wide). -->
+    <collision>
+      <origin rpy="0 2.4146 0" xyz="0.1253 -0.015582 -0.1161"/>
+      <geometry>
+        <box size="0.029 0.017 0.130"/>
+      </geometry>
+    </collision>
+    <!-- Knee: cylinder coaxial with the KFE axis, so it is invariant under knee
+             bend. 31 mm long, the width of the thigh's fork around the shank
+             (thigh mesh y 0.0576..0.0886). -->
     <collision>
       <origin rpy="1.5707963267948966 0 0" xyz="0 -0.015582 0"/>
       <geometry>
-        <cylinder length="0.019" radius="0.030"/>
+        <cylinder length="0.031" radius="0.030"/>
       </geometry>
     </collision>
   </link>
@@ -695,39 +728,27 @@
         <color rgba="0.69804 0.69804 0.69804 1"/>
       </material>
     </visual>
-    <!-- Hip housing AND HFE motor barrel: ONE cylinder about y, spanning the
-           whole HAA-to-HFE assembly (hip mesh y -0.0376..0.0250, barrel y
-           0.0215..0.1071 in this frame). The barrel is coaxial with the HFE
-           axis, so carrying it on the parent link is kinematically identical
-           to carrying it on the thigh, and it keeps one collider per hip
-           instead of two.
-           The housing mesh is near-symmetric in z (-0.0520..+0.0513) but its two
-           sides are not: the top is roofed by the Head deck collider (underside
-           z=+0.0455) and can never touch anything, while the underside faces
-           terrain and is in the base_contact termination list. So the cylinder
-           is r=0.047 with its axis dropped to z=-0.0045 rather than r=0.053
-           centred: bottom -0.0515 covers the real underside to within 0.5 mm,
-           top +0.0425 clears the deck by 3 mm. A symmetric shrink to r=0.044
-           would clear the deck too but leave the exposed underside 7.3 mm short.
-           The y span is deliberately NOT widened to the hip mesh's new inboard
-           end (-0.0376): under +/-30 deg HAA the inboard rim of this cylinder
-           rises to z=+0.0534, 0.5 mm under the Head handle collider, and every
-           mm added inboard pushes it into that box. The uncovered 4.4 mm sliver
-           sits inside the Base collision box anyway.
-           The last few mm of each x end stay uncovered, which is where the HAA
-           flange and the HFE interface sit - both shielded by the neighbouring
-           link.
-           x=0.060 puts the cylinder at Base x=+/-0.261, exactly where URDF-6 had
-           it (0.203 + 0.058): the HAA moved 2 mm inboard in x and the offset
-           follows, so the clearances to the Base box (front 3.5 mm, hind 1.5 mm;
-           the box is not centred, faces +0.2105/-0.2125) and to the LiDAR
-           collider ahead of it are unchanged. The Base overlap it removes is
-           filtered anyway (parent-child); this only keeps the wrappers visually
-           honest. -->
+    <!-- Hip housing and HFE motor barrel, both centred on the HFE axis (x=0.065).
+             The barrel belongs to the thigh mesh but is coaxial with the HFE, so
+             carrying it here is kinematically identical.
+             Barrel: a cylinder, because its outboard end is a flat disc that a
+             capsule would either round off or overshoot by its radius. r=0.053
+             covers the motor flanges (0.0533).
+             Housing (inboard of the barrel): a sphere, because this end swings up
+             towards the carry handle under HAA. The meshes clear each other by
+             2.0 mm there and these wrappers by 2.3 mm over the whole HAA range; a
+             cylinder's rim would hit the handle. Its centre is 2.5 mm low so that it
+             covers the underside (z=-0.0515), which faces the terrain. -->
     <collision>
-      <origin rpy="1.5707963267948966 0 0" xyz="-0.06 0.0393 -0.0045"/>
+      <origin rpy="1.5707963267948966 0 0" xyz="-0.065 0.06525 0"/>
       <geometry>
-        <cylinder length="0.145" radius="0.047"/>
+        <cylinder length="0.0865" radius="0.053"/>
+      </geometry>
+    </collision>
+    <collision>
+      <origin rpy="0 0 0" xyz="-0.065 0.014 -0.0025"/>
+      <geometry>
+        <sphere radius="0.049"/>
       </geometry>
     </collision>
   </link>
@@ -746,8 +767,9 @@
          HFE is gone; the barrel's rear face pulled in 1.7 mm) and its inertia is
          now an exact left/right mirror, so one signed block replaces URDF-6's
          separate L/R values.
-         The HFE motor barrel lives on the hip link (one cylinder for the whole
-         HAA-to-HFE assembly), so the thigh carries only the slim leg member. -->
+         In the walking collision model the HFE motor barrel lives on the hip link
+         (one cylinder for the whole HAA-to-HFE assembly), so the thigh carries only
+         the slim leg member; the recovery model has it here. -->
   <link name="LH_Thigh">
     <inertial>
       <origin rpy="0 0 0" xyz="-0.024065 0.049498 -0.02468"/>
@@ -764,15 +786,17 @@
       </material>
     </visual>
     <!-- Slim leg member: box pitched about y onto the HFE->KFE line
-           (atan2(-0.15715, -0.20082) = -2.4776 rad), shortened at the knee end
-           where the shank's coaxial knee cylinder takes over. y is the strut's
-           centre plane, measured on the mesh (mid-strut y 0.0661..0.0801, 14 mm
-           wide) = the KFE origin's 0.057518 plus the shank frame's 0.015582
-           foot offset. -->
+             (atan2(-0.15715, -0.20082) = -2.4776 rad), shortened at the knee end
+             where the shank's coaxial knee cylinder takes over, and reaching into
+             the hip barrel at the top (Hip and Thigh are joined, so every engine
+             ignores that overlap). y is the strut's
+             centre plane, measured on the mesh (mid-strut y 0.0661..0.0801, 14 mm
+             wide) = the KFE origin's 0.057518 plus the shank frame's 0.015582
+             foot offset. -->
     <collision>
-      <origin rpy="0 -2.4776 0" xyz="-0.1121 0.0731 -0.1091"/>
+      <origin rpy="0 -2.4776 0" xyz="-0.1029 0.0731 -0.0973"/>
       <geometry>
-        <box size="0.052 0.016 0.170"/>
+        <box size="0.052 0.016 0.200"/>
       </geometry>
     </collision>
   </link>
@@ -806,25 +830,33 @@
         <color rgba="0.69804 0.69804 0.69804 1"/>
       </material>
     </visual>
-    <!-- Slim leg member: box pitched onto the KFE->foot line
-           (atan2(0.17048, -0.19164) = +2.4146 rad; URDF-6: 2.4094), 0.040 wide
-           in the box's x because the strut is curved and 0.020 left the outer
-           ~25 mm of its sweep uncovered. Centred on the foot plane y=0.015582
-           (strut mesh y 0.0001..0.0311). -->
+    <!-- The strut is bowed, by up to 20 mm off the straight KFE->foot line, so
+             two boxes follow it: the upper one tilted 17 deg from that line, the
+             lower one parallel to it, 16.5 mm forward, and reaching into the foot
+             sphere. The lower box is 4 mm slimmer than the strut: with the knee
+             folded to its 1.4085 limit it clears the hip barrel by 1.8 mm (the
+             meshes by 0.1 mm), and Hip<->Shank is a pair no engine filters by
+             default. Boxes and not capsules: the strut is a plate, 17 mm
+             thick and 33 mm wide. Centred on the foot plane y=0.015582. -->
     <collision>
-      <origin rpy="0 2.4146 0" xyz="0.0897 0.015582 -0.0938"/>
+      <origin rpy="0 2.1179 0" xyz="0.0454 0.015582 -0.0480"/>
       <geometry>
-        <box size="0.040 0.017 0.180"/>
+        <box size="0.033 0.017 0.092"/>
       </geometry>
     </collision>
-    <!-- Knee filler: cylinder coaxial with the KFE axis, so it is invariant
-           under knee bend and bridges the thigh/shank gap for external contacts
-           without ever self-colliding with either. Centred on the knee's own
-           y (mesh 0.0071..0.0241 at the joint, 17 mm wide). -->
+    <collision>
+      <origin rpy="0 2.4146 0" xyz="0.1253 0.015582 -0.1161"/>
+      <geometry>
+        <box size="0.029 0.017 0.130"/>
+      </geometry>
+    </collision>
+    <!-- Knee: cylinder coaxial with the KFE axis, so it is invariant under knee
+             bend. 31 mm long, the width of the thigh's fork around the shank
+             (thigh mesh y 0.0576..0.0886). -->
     <collision>
       <origin rpy="1.5707963267948966 0 0" xyz="0 0.015582 0"/>
       <geometry>
-        <cylinder length="0.019" radius="0.030"/>
+        <cylinder length="0.031" radius="0.030"/>
       </geometry>
     </collision>
   </link>
@@ -890,39 +922,27 @@
         <color rgba="0.69804 0.69804 0.69804 1"/>
       </material>
     </visual>
-    <!-- Hip housing AND HFE motor barrel: ONE cylinder about y, spanning the
-           whole HAA-to-HFE assembly (hip mesh y -0.0376..0.0250, barrel y
-           0.0215..0.1071 in this frame). The barrel is coaxial with the HFE
-           axis, so carrying it on the parent link is kinematically identical
-           to carrying it on the thigh, and it keeps one collider per hip
-           instead of two.
-           The housing mesh is near-symmetric in z (-0.0520..+0.0513) but its two
-           sides are not: the top is roofed by the Head deck collider (underside
-           z=+0.0455) and can never touch anything, while the underside faces
-           terrain and is in the base_contact termination list. So the cylinder
-           is r=0.047 with its axis dropped to z=-0.0045 rather than r=0.053
-           centred: bottom -0.0515 covers the real underside to within 0.5 mm,
-           top +0.0425 clears the deck by 3 mm. A symmetric shrink to r=0.044
-           would clear the deck too but leave the exposed underside 7.3 mm short.
-           The y span is deliberately NOT widened to the hip mesh's new inboard
-           end (-0.0376): under +/-30 deg HAA the inboard rim of this cylinder
-           rises to z=+0.0534, 0.5 mm under the Head handle collider, and every
-           mm added inboard pushes it into that box. The uncovered 4.4 mm sliver
-           sits inside the Base collision box anyway.
-           The last few mm of each x end stay uncovered, which is where the HAA
-           flange and the HFE interface sit - both shielded by the neighbouring
-           link.
-           x=0.060 puts the cylinder at Base x=+/-0.261, exactly where URDF-6 had
-           it (0.203 + 0.058): the HAA moved 2 mm inboard in x and the offset
-           follows, so the clearances to the Base box (front 3.5 mm, hind 1.5 mm;
-           the box is not centred, faces +0.2105/-0.2125) and to the LiDAR
-           collider ahead of it are unchanged. The Base overlap it removes is
-           filtered anyway (parent-child); this only keeps the wrappers visually
-           honest. -->
+    <!-- Hip housing and HFE motor barrel, both centred on the HFE axis (x=0.065).
+             The barrel belongs to the thigh mesh but is coaxial with the HFE, so
+             carrying it here is kinematically identical.
+             Barrel: a cylinder, because its outboard end is a flat disc that a
+             capsule would either round off or overshoot by its radius. r=0.053
+             covers the motor flanges (0.0533).
+             Housing (inboard of the barrel): a sphere, because this end swings up
+             towards the carry handle under HAA. The meshes clear each other by
+             2.0 mm there and these wrappers by 2.3 mm over the whole HAA range; a
+             cylinder's rim would hit the handle. Its centre is 2.5 mm low so that it
+             covers the underside (z=-0.0515), which faces the terrain. -->
     <collision>
-      <origin rpy="1.5707963267948966 0 0" xyz="-0.06 -0.0393 -0.0045"/>
+      <origin rpy="1.5707963267948966 0 0" xyz="-0.065 -0.06525 0"/>
       <geometry>
-        <cylinder length="0.145" radius="0.047"/>
+        <cylinder length="0.0865" radius="0.053"/>
+      </geometry>
+    </collision>
+    <collision>
+      <origin rpy="0 0 0" xyz="-0.065 -0.014 -0.0025"/>
+      <geometry>
+        <sphere radius="0.049"/>
       </geometry>
     </collision>
   </link>
@@ -941,8 +961,9 @@
          HFE is gone; the barrel's rear face pulled in 1.7 mm) and its inertia is
          now an exact left/right mirror, so one signed block replaces URDF-6's
          separate L/R values.
-         The HFE motor barrel lives on the hip link (one cylinder for the whole
-         HAA-to-HFE assembly), so the thigh carries only the slim leg member. -->
+         In the walking collision model the HFE motor barrel lives on the hip link
+         (one cylinder for the whole HAA-to-HFE assembly), so the thigh carries only
+         the slim leg member; the recovery model has it here. -->
   <link name="RH_Thigh">
     <inertial>
       <origin rpy="0 0 0" xyz="-0.024065 -0.049498 -0.02468"/>
@@ -959,15 +980,17 @@
       </material>
     </visual>
     <!-- Slim leg member: box pitched about y onto the HFE->KFE line
-           (atan2(-0.15715, -0.20082) = -2.4776 rad), shortened at the knee end
-           where the shank's coaxial knee cylinder takes over. y is the strut's
-           centre plane, measured on the mesh (mid-strut y 0.0661..0.0801, 14 mm
-           wide) = the KFE origin's 0.057518 plus the shank frame's 0.015582
-           foot offset. -->
+             (atan2(-0.15715, -0.20082) = -2.4776 rad), shortened at the knee end
+             where the shank's coaxial knee cylinder takes over, and reaching into
+             the hip barrel at the top (Hip and Thigh are joined, so every engine
+             ignores that overlap). y is the strut's
+             centre plane, measured on the mesh (mid-strut y 0.0661..0.0801, 14 mm
+             wide) = the KFE origin's 0.057518 plus the shank frame's 0.015582
+             foot offset. -->
     <collision>
-      <origin rpy="0 -2.4776 0" xyz="-0.1121 -0.0731 -0.1091"/>
+      <origin rpy="0 -2.4776 0" xyz="-0.1029 -0.0731 -0.0973"/>
       <geometry>
-        <box size="0.052 0.016 0.170"/>
+        <box size="0.052 0.016 0.200"/>
       </geometry>
     </collision>
   </link>
@@ -1001,25 +1024,33 @@
         <color rgba="0.69804 0.69804 0.69804 1"/>
       </material>
     </visual>
-    <!-- Slim leg member: box pitched onto the KFE->foot line
-           (atan2(0.17048, -0.19164) = +2.4146 rad; URDF-6: 2.4094), 0.040 wide
-           in the box's x because the strut is curved and 0.020 left the outer
-           ~25 mm of its sweep uncovered. Centred on the foot plane y=0.015582
-           (strut mesh y 0.0001..0.0311). -->
+    <!-- The strut is bowed, by up to 20 mm off the straight KFE->foot line, so
+             two boxes follow it: the upper one tilted 17 deg from that line, the
+             lower one parallel to it, 16.5 mm forward, and reaching into the foot
+             sphere. The lower box is 4 mm slimmer than the strut: with the knee
+             folded to its 1.4085 limit it clears the hip barrel by 1.8 mm (the
+             meshes by 0.1 mm), and Hip<->Shank is a pair no engine filters by
+             default. Boxes and not capsules: the strut is a plate, 17 mm
+             thick and 33 mm wide. Centred on the foot plane y=0.015582. -->
     <collision>
-      <origin rpy="0 2.4146 0" xyz="0.0897 -0.015582 -0.0938"/>
+      <origin rpy="0 2.1179 0" xyz="0.0454 -0.015582 -0.0480"/>
       <geometry>
-        <box size="0.040 0.017 0.180"/>
+        <box size="0.033 0.017 0.092"/>
       </geometry>
     </collision>
-    <!-- Knee filler: cylinder coaxial with the KFE axis, so it is invariant
-           under knee bend and bridges the thigh/shank gap for external contacts
-           without ever self-colliding with either. Centred on the knee's own
-           y (mesh 0.0071..0.0241 at the joint, 17 mm wide). -->
+    <collision>
+      <origin rpy="0 2.4146 0" xyz="0.1253 -0.015582 -0.1161"/>
+      <geometry>
+        <box size="0.029 0.017 0.130"/>
+      </geometry>
+    </collision>
+    <!-- Knee: cylinder coaxial with the KFE axis, so it is invariant under knee
+             bend. 31 mm long, the width of the thigh's fork around the shank
+             (thigh mesh y 0.0576..0.0886). -->
     <collision>
       <origin rpy="1.5707963267948966 0 0" xyz="0 -0.015582 0"/>
       <geometry>
-        <cylinder length="0.019" radius="0.030"/>
+        <cylinder length="0.031" radius="0.030"/>
       </geometry>
     </collision>
   </link>
@@ -1097,64 +1128,45 @@
       </material>
     </visual>
     <!--
-      Collision as two primitives, each shaped like the thing it stands for: a
-      box for the carry handle on top, a cylinder for the LiDAR below it. The
-      head mesh fills only ~10% of its 0.226 x 0.144 x 0.116 bounding box (it
-      is an open bracket cage; 10.4% measured on URDF-6), so a single wrapping
-      box would claim a great deal of empty space on a part that protrudes
-      0.21 m ahead of the chassis. Since this is the body that strikes
-      obstacles, and near-field obstacle response is the open problem, shape
-      faithfulness is worth the extra primitive.
-      Measured sub-regions, in the Head frame (URDF-7; only the cage width
-      changed from URDF-6, +/-0.067 -> +/-0.072):
-        handle x 0.000..0.226  y +/-0.045  z  0.000..0.008
-        cage   x 0.113..0.152  y +/-0.072  z -0.092..-0.006
-        shroud x 0.165..0.230  y +/-0.032  z -0.093..-0.029  (coaxial with the
-               spin axis; its 64.4 mm width is the CAD aperture, 64.3 mm)
-      The thin strut below the handle (x 0.008..0.113, y +/-0.010) is left out:
-      it is tucked under the handle box and is not a plausible contact point.
-      The cage's side walls (|y| 0.033..0.072) are left out too: they are thin
-      sheet either side of the sensor, and wrapping them cost a 611 cm3 box.
+      Collision, measured on Head.STL (Head frame). The mesh is an open bracket
+      that fills ~10% of its bounding box, so each part gets its own shape:
+        handle  x 0.000..0.226   y +/-0.045  z  0.000..0.008   box
+        mount   x 0.1235..0.1534 y +/-0.072  z -0.043..0.000   box (the two
+                blocks either side of the sensor, and the bracket between them)
+        sensor  cylinder plus a sphere at its front end, i.e. a capsule with a flat
+                mounting face. URDF has no capsule (urdfdom rejects the element);
+                mujoco/ayg.xml uses a real one.
+      These are the walking shapes; collision_model:=recovery changes the sensor's
+      and adds the parts they leave out. One of those is the 20 x 5 mm strut under
+      the head (x 0.008..0.1225, z -0.108..-0.103), which lies between the two front
+      hips, 6 mm below them.
 
-      The top box is the CARRY HANDLE above the LiDAR, sized to the part rather
-      than to the head's bounding box: 8 mm thick (the measured plate is
-      z 0.000..0.008, not the 0.0125 an earlier revision claimed) and y +/-0.045
-      (the two rails and the centre spine span 0.090, not 0.110). It runs the
-      full length of the head, x 0.000..0.226, back to the chassis.
-
-      It is seated 4 mm ABOVE the measured plate, at Base-frame z 0.0540..0.0620
-      rather than 0.0500..0.0580, so its top face is flush with the Base
-      collision box's top surface (+0.0620). Reason: the handle's rear passes
-      over the two front hips, and Head is a separate rigid body
-      (merge_fixed_joints=False), so Head<->Hip is a non-adjacent pair PhysX
-      leaves active - it feeds both head_contact and base_contact (the hips are
-      in that termination's body list). Under HAA the hip cylinder's inboard end
-      swings up to z=+0.0534, which lands inside the plate's true 0.0500..0.0580
-      band; the cylinder comes up INTO the handle rather than passing under it,
-      so no thinning or narrowing clears it. Lifting the box to start at 0.0540
-      does, across the whole HAA range (-30..+30 deg on both front legs), with
-      0.5 mm to spare over the 0.0535 boundary - and without shortening the
-      handle or shrinking the hip cylinder below the coverage its exposed
-      underside needs.
-      The real parts never touch: Head.STL to LF_Hip.STL holds 2.0 mm at every
-      HAA angle, so this is wrapper-vs-wrapper, not a hardware constraint. The
-      offset trades the plate's lower 4 mm for 4 mm of air beneath the chassis
-      top plane, both shielded approaches.
+      Head is its own rigid body, so Head<->Hip contacts are active and feed
+      terminations in cf_lab. Over the whole HAA range the front hips clear the
+      handle by 2.3 mm and the mount by 3.8 mm.
     -->
     <collision>
-      <origin rpy="0 0 0" xyz="0.113 0 0.008"/>
+      <origin rpy="0 0 0" xyz="0.113 0 0.004"/>
       <geometry>
         <box size="0.226 0.090 0.008"/>
       </geometry>
     </collision>
-    <!-- LiDAR: one cylinder on the spin axis, replacing the pod + nose boxes it
-         used to take (823 -> 352 cm3). rpy sends the cylinder's own +z onto the
-         axis direction (12/13, 0, -5/13); the origin is the span's midpoint
-         measured along that axis from the Head origin. -->
     <collision>
-      <origin rpy="0 1.965587446494658 0" xyz="0.16938461538461538 0 -0.07057692307692306"/>
+      <origin rpy="0 0 0" xyz="0.1385 0 -0.0215"/>
       <geometry>
-        <cylinder length="0.10299999999999998" radius="0.033"/>
+        <box size="0.030 0.144 0.043"/>
+      </geometry>
+    </collision>
+    <collision>
+      <origin rpy="0 1.965587446494658 0" xyz="0.1598623076923077 0 -0.052088461538461535"/>
+      <geometry>
+        <cylinder length="0.0548" radius="0.033"/>
+      </geometry>
+    </collision>
+    <collision>
+      <origin rpy="0 0 0" xyz="0.1851546153846154 0 -0.06262692307692308"/>
+      <geometry>
+        <sphere radius="0.033"/>
       </geometry>
     </collision>
   </link>

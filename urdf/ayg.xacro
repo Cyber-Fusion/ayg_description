@@ -21,6 +21,20 @@
 
   <xacro:arg name="use_csp" default="false" />
 
+  <!-- Collision shapes of the head and the legs (Base is the same in both):
+         walking   few shapes, meant for a robot that touches the ground with its
+                   feet. The thigh's motor sits on the hip link, and the knee fork,
+                   the block above the foot and the LiDAR guard are left out.
+         recovery  follows every part that can touch the ground in any
+                   orientation, for fall recovery. Each shape is on the link it
+                   belongs to, so contacts are reported on, and load, the right joint.
+                   The feet are cylinders, their real outline, instead of spheres.
+       Primitives in both. The meshes' convex hulls are no substitute: the hulls of
+       the bent thigh and the bowed shank fill the space the folded knee needs. -->
+  <xacro:arg name="collision_model" default="walking" />
+  <xacro:property name="collision_model" value="$(arg collision_model)" />
+  <xacro:property name="recovery_collision" value="${[False, True][['walking', 'recovery'].index(collision_model)]}" />
+
   <!-- Robstride MIT gains the hardware interface applies until a controller
        claims the kp/kd command interfaces (the robot's ayg_pid_controller does,
        and sets its own). kp=0 leaves the motors enabled but torque-free, which is
@@ -60,12 +74,14 @@
        its own link, with the CAD figures kept separate so the export stays
        auditable. Set extra_base_mass to 0 for the pure CAD robot.
        Where the extra mass sits is unknown, so it is modelled as uniform over
-       the Base collision box, centred on the CAD centre of mass: with every
-       position inside the trunk equally likely, that is the expected inertia.
+       the Base envelope (base_box_*: trunk plus feet, z -0.088..0.062), centred
+       on the CAD centre of mass: with every position inside it equally likely,
+       that is the expected inertia. The envelope only sets this inertia; the
+       collision geometry is the boxes below.
        Each diagonal term gains m (a^2 + b^2) / 12; the centre of mass and the
        products of inertia keep their CAD values.
        The payload_mass xacro arg (default 0) adds a carried load on top of it,
-       modelled the same way: uniform over the Base box at the CAD centre of
+       modelled the same way: uniform over the envelope at the CAD centre of
        mass. -->
   <xacro:property name="base_mass_cad"   value="11.02" />
   <xacro:property name="extra_base_mass" value="1.0" />
@@ -76,6 +92,24 @@
   <xacro:property name="base_box_y"      value="0.239" />
   <xacro:property name="base_box_z"      value="0.150" />
 
+  <!-- One of the four feet under the trunk that the robot rests on when lying
+       down (`sx` = +1 front / -1 hind, `sy` = +1 left / -1 right). Measured on
+       Base.STL: a 20 mm thick plate, y 0.081..0.101, tapering from
+       x 0.0750..0.1509 at the trunk to x 0.0866..0.1259 at its sole, z=-0.088.
+       The box takes the full width at the trunk, and its top reaches the trunk's
+       real underside (z=-0.058), 4 mm inside the trunk box, so there is no
+       seam between the two. -->
+  <xacro:macro name="base_foot_collision" params="sx sy">
+    <collision>
+      <origin
+        xyz="${0.113*sx} ${0.091*sy} -0.073"
+        rpy="0 0 0" />
+      <geometry>
+        <box size="0.076 0.020 0.030" />
+      </geometry>
+    </collision>
+  </xacro:macro>
+
   <link
     name="Base">
     <inertial>
@@ -84,10 +118,8 @@
            mass/inertia (no separate Battery links), so the trunk is a single
            rigid body. Whole-robot CAD mass 23.809 kg across 20 links. The mass
            and inertia diagonal below add the extra_base_mass allowance defined
-           above, spread uniformly over the collision box; the
-           origin and products of inertia are the CAD export's. The Base mesh
-           envelope is unchanged from URDF-6, so the collision box below still
-           fits. -->
+           above, spread uniformly over the Base envelope; the
+           origin and products of inertia are the CAD export's. -->
       <origin
         xyz="-0.0005817 -1.9934E-05 -0.0020067"
         rpy="0 0 0" />
@@ -115,19 +147,38 @@
           rgba="0.69804 0.69804 0.69804 1" />
       </material>
     </visual>
-    <!-- Trunk collision: axis-aligned box wrapping the Base mesh body. Measured
-         AABB is 0.423 x 0.239 x 0.180 (x -0.2125..0.2105, y +/-0.1195,
-         z -0.088..0.092), but everything above z=0.062 is a single 8 mm rear tab
-         at x~-0.208, so the box stops there (z -0.088..0.062, centred -0.013)
-         rather than over-claiming the empty space beside the tab. -->
+    <!-- Collision: one box for the trunk, one for each of the four feet under it
+         and one for the rear carry handle, all on this link. Shapes of one
+         rigid body never collide with each other (PhysX, MuJoCo, Gazebo), so
+         they need no self-collision filter; splitting the feet into their own
+         links would.
+         The Base mesh AABB is 0.423 x 0.239 x 0.180 (x -0.2125..0.2105,
+         y +/-0.1195, z -0.088..0.092). Everything above z=0.062 is the 8 mm
+         thick rear handle at x~-0.208; everything below z=-0.0615 (the
+         underside of the corner brackets) is the feet. So the trunk box spans
+         z +/-0.062. Its end faces are at x=+/-0.2105: the last 2 mm at the rear
+         are only the handle's tab, and covering them would bring the box into
+         contact with the hind thigh motors, which clear the trunk by 2 mm. -->
     <collision>
       <origin
-        xyz="-0.001 0 -0.013"
+        xyz="0 0 0"
         rpy="0 0 0" />
       <geometry>
-        <box size="${base_box_x} ${base_box_y} ${base_box_z}" />
+        <box size="0.421 0.239 0.124" />
       </geometry>
     </collision>
+    <collision>
+      <origin
+        xyz="-0.2085 0 0.077"
+        rpy="0 0 0" />
+      <geometry>
+        <box size="0.008 0.119 0.030" />
+      </geometry>
+    </collision>
+    <xacro:base_foot_collision sx="1"  sy="1" />
+    <xacro:base_foot_collision sx="1"  sy="-1" />
+    <xacro:base_foot_collision sx="-1" sy="1" />
+    <xacro:base_foot_collision sx="-1" sy="-1" />
   </link>
 
   <!-- IMU is a massless-ish reference frame only: it is rigidly fixed to Base,
